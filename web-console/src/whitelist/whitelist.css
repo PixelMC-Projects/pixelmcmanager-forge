@@ -202,11 +202,24 @@
 }
 
 /* 玩家身份列（严格遵循第 5 节：头像 + 名字前 5px 状态点 + 下置 UUID） */
-.app .whitelist-module .wl-player-cell {
+.app .whitelist-module .wl-player-cell,
+.wl-player-cell {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+.app .whitelist-module .wl-player-cell > img,
+.wl-player-cell > img {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: block;
+  border-radius: 4px;
+  object-fit: cover;
+  image-rendering: pixelated;
+  background: var(--canvas);
+  border: 1px solid var(--border);
 }
 .app .whitelist-module .wl-player-id {
   display: flex;
