@@ -23,7 +23,7 @@ export function WorldView({ telemetry: t }) {
   const diskAt = worlds.length ? Math.min(...worlds.map(world => world.storage.measuredAt)) : null;
   const open = code => { setDetailTab('runtime'); setSelectedCode(code); };
   return <div className="detail-scroll dimension-page">
-    <div className="view-tabs" role="tablist" aria-label="世界与存档分类">{[['worlds', '世界'], ['saves', '存档与备份']].map(([id, label]) => <button key={id} role="tab" aria-selected={id === tab} className={id === tab ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>)}</div>
+    <div className="view-tabs" role="tablist" aria-label="世界与维度分类">{[['worlds', '维度运行'], ['saves', '世界目录与备份']].map(([id, label]) => <button key={id} role="tab" aria-selected={id === tab} className={id === tab ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>)}</div>
     {tab === 'worlds' ? <>
       <div className="dimension-summary-cards">
         <section className="dashboard-card small-stat-card"><span>活动维度</span><strong>{t.stale ? '—' : worlds.length}</strong><p className="dimension-stat-note">当前参与运行的世界</p></section>
