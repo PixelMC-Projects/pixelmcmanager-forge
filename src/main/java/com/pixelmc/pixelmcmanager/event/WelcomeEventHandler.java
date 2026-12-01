@@ -1,13 +1,15 @@
 package com.pixelmc.pixelmcmanager.event;
 
-import com.pixelmc.pixelmcmanager.config.WelcomeConfigManager;
 import com.pixelmc.pixelmcmanager.audit.AuditService;
+import com.pixelmc.pixelmcmanager.config.WelcomeConfigManager;
 import com.pixelmc.pixelmcmanager.maintenance.MaintenanceScheduler;
 import com.pixelmc.pixelmcmanager.maintenance.StopServerScheduler;
-import com.pixelmc.pixelmcmanager.runtime.ServerRuntimeStats;
 import com.pixelmc.pixelmcmanager.restart.IdleRestartScheduler;
+import com.pixelmc.pixelmcmanager.runtime.ServerRuntimeStats;
 import com.pixelmc.pixelmcmanager.stats.PlayerLoginSnapshot;
 import com.pixelmc.pixelmcmanager.stats.PlayerStatsStore;
+import com.pixelmc.pixelmcmanager.whitelist.WhitelistGate;
+
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -26,6 +28,7 @@ public final class WelcomeEventHandler {
     private final ServerRuntimeStats runtimeStats;
     private final IdleRestartScheduler restartScheduler;
     private final com.pixelmc.pixelmcmanager.bridge.BridgeAgent bridge;
+    private final WhitelistGate whitelistGate;
     private long lastStatsCheckpointMillis = 0L;
 
     public WelcomeEventHandler(
@@ -38,7 +41,8 @@ public final class WelcomeEventHandler {
             MaintenanceScheduler maintenanceScheduler,
             ServerRuntimeStats runtimeStats,
             IdleRestartScheduler restartScheduler,
-            com.pixelmc.pixelmcmanager.bridge.BridgeAgent bridge) {
+            com.pixelmc.pixelmcmanager.bridge.BridgeAgent bridge,
+            WhitelistGate whitelistGate) {
         this.configManager = configManager;
         this.statsStore = statsStore;
         this.auditService = auditService;
@@ -49,6 +53,7 @@ public final class WelcomeEventHandler {
         this.runtimeStats = runtimeStats;
         this.restartScheduler = restartScheduler;
         this.bridge = bridge;
+        this.whitelistGate = whitelistGate;
     }
 
     @SubscribeEvent
@@ -56,6 +61,9 @@ public final class WelcomeEventHandler {
         configManager.loadOrCreate();
         statsStore.load(event.getServer());
         auditService.load(event.getServer());
+        if (whitelistGate != null) {
+            whitelistGate.load(event.getServer());
+        }
         lastStatsCheckpointMillis = System.currentTimeMillis();
         runtimeStats.markServerStarted(lastStatsCheckpointMillis);
         restartScheduler.start(event.getServer());
@@ -69,12 +77,15 @@ public final class WelcomeEventHandler {
         if (stopServerScheduler.rejectMaintenanceJoin(player)) {
             return;
         }
-        restartScheduler.playerJoined();
         if (bridge.rejectMobileJoin(player) || restartScheduler.rejectRestartJoin(player)) return;
         if (maintenanceScheduler.rejectMaintenanceJoin(player)) {
             return;
         }
         if (com.pixelmc.pixelmcmanager.bridge.BridgeAgent.fake(player)) return;
+        if (whitelistGate != null && whitelistGate.rejectJoinIfNeeded(player)) {
+            return;
+        }
+        restartScheduler.playerJoined();
 
         long nowMillis = System.currentTimeMillis();
         if (!statsStore.ensureLoaded(player.server)) {

@@ -1,11 +1,11 @@
 import React,{useEffect,useState} from 'react';
-import {Archive,IdentificationCard,BookOpen,FileText,BookBookmark,BookmarkSimple,CalendarDots,CaretDown,ChartLine,ClockCounterClockwise,Cube,GearSix,Globe,House,Moon,Scroll,Sun,Trophy,Users} from '@phosphor-icons/react';
+import {Archive,IdentificationCard,BookOpen,FileText,BookBookmark,BookmarkSimple,CalendarDots,CaretDown,ChartLine,ClockCounterClockwise,Cube,GearSix,Globe,House,Moon,Scroll,ShieldCheck,Sun,Trophy,Users} from '@phosphor-icons/react';
 import {PlayerAvatar} from './PlayerAvatar';
 import {usePlatform} from './Platform';
 import {PluginSubtitle} from './PluginSubtitle';
 import { WENZHOU_ID, WENZHOU_LABEL, WENZHOU_NAME, WenzhouIcon, wenzhouRoutes } from './wenzhouRoutes';
 const wenzhouNav=wenzhouRoutes.map(({id,name,Icon})=>[id,name,Icon]);
-const primary=[['overview','总览',House],['performance','性能',ChartLine],['players','玩家',Users],['worlds','世界与存档',Globe],['management','服务器管理',GearSix]];
+const primary=[['overview','总览',House],['performance','性能',ChartLine],['players','玩家',Users],['whitelist','白名单',ShieldCheck],['worlds','世界与存档',Globe],['management','服务器管理',GearSix]];
 const titleNav=[['titles','称号档案',BookmarkSimple],['title-players','玩家管理',Users],['title-activity','操作记录',ClockCounterClockwise],['title-settings','称号设置',GearSix]];
 const fortuneNav=[['fortunes','签文档案',Scroll],['fortune-players','玩家签历',CalendarDots],['fortune-activity','操作记录',ClockCounterClockwise],['fortune-settings','抽签设置',GearSix]];
 const hubNav=[['hub-players','玩家名片',IdentificationCard],['hub-history','历史存档',Archive],['hub-updates','更新日志',FileText],['hub-rankings','玩家排行',Trophy],['hub-settings','Hub设置',GearSix]];

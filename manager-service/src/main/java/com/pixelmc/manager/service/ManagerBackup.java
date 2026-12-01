@@ -1,14 +1,15 @@
 package com.pixelmc.manager.service;
 
 import cn.pixelmc.memorialtitles.service.*;
+
 import com.google.gson.*;
 import com.google.gson.stream.JsonWriter;
+
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.sql.*;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import java.util.zip.*;
 
 public final class ManagerBackup {
@@ -22,7 +23,10 @@ public final class ManagerBackup {
                     "pm_logins",
                     "pm_imports",
                     "pm_commands",
-                    "pm_audit");
+                    "pm_audit",
+                    "pm_whitelist_members",
+                    "pm_whitelist_settings",
+                    "pm_whitelist_audit");
     public static final List<String> TITLE_TABLES =
             List.of(
                     "mt_schema",

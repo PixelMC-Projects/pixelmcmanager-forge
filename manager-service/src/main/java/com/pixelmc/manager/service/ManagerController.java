@@ -29,6 +29,7 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
     public final PlayerHubUpdatesStore updates;
     public final PlayerHubRankingsStore rankings;
     public final PlayerHubCommunityStore community;
+    public final WhitelistStore whitelist;
     private TitlesPlatformAdapter titlesAdapter;
     private final WenzhouAdmin wenzhou;
     private final Map<String, JsonObject> gameModules = new ConcurrentHashMap<>();
@@ -81,6 +82,7 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
         updates = new PlayerHubUpdatesStore(store);
         rankings = new PlayerHubRankingsStore(store);
         community = new PlayerHubCommunityStore(store);
+        whitelist = new WhitelistStore(store);
         store.rankings(rankings);
         try {
             store.migrate();
@@ -413,9 +415,14 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                     response.addProperty("publicUrl", config.publicUrl());
                     response.addProperty("protocol", 1);
                     response.addProperty("platformStorage", config.unified() ? 1 : 0);
+                    response.addProperty("whitelistRevision", whitelist.revision());
+                    response.add("whitelistSync", whitelist.syncPayload(instance));
                     json(e, 200, response);
                 }
                 case "/bridge/snapshot" -> {
+                    if (b.has("whitelistBlocked") && b.get("whitelistBlocked").isJsonArray()) {
+                        whitelist.recordBlocked(instance, b.getAsJsonArray("whitelistBlocked"));
+                    }
                     JsonObject response = store.ingest(instance, b);
                     if (response.has("accepted") && response.get("accepted").getAsBoolean()) {
                         int rankingMask = (int) number(response, "rankingsMask", 0, 0, 7);
@@ -451,6 +458,16 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                     response.addProperty("playerHubRevision", updates.revision());
                     response.addProperty("leaderboardsRevision", rankings.revision());
                     response.add("leaderboardsRevisions", rankings.revisions());
+                    String wlRev = whitelist.revision();
+                    response.addProperty("whitelistRevision", wlRev);
+                    String clientWlRev =
+                            b.has("whitelistRevision")
+                                            && b.get("whitelistRevision").isJsonPrimitive()
+                                    ? b.get("whitelistRevision").getAsString()
+                                    : "";
+                    if (!wlRev.equals(clientWlRev)) {
+                        response.add("whitelistSync", whitelist.syncPayload(instance));
+                    }
                     json(e, 200, response);
                 }
                 case "/bridge/rpc" -> {
@@ -851,6 +868,7 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
         out.addProperty("leaderboardsRevision", rankings.revision());
         out.add("leaderboardsRevisions", rankings.revisions());
         out.addProperty("titleRevision", boot + ":" + titleRevision.get());
+        out.addProperty("whitelistRevision", whitelist.revision());
         out.addProperty("maintenanceError", maintenanceError);
         out.addProperty("lastBackup", lastBackup);
         out.add("offsiteBackup", offsiteBackupStatus());
@@ -1714,7 +1732,7 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
             if (!tail.endsWith(".png")) throw new IllegalArgumentException("头像路径无效");
             UUID id = UUID.fromString(tail.substring(0, tail.length() - 4));
             boolean known = !platform.profile(id.toString()).get("profile").isJsonNull();
-            if (!known && !config.owners().contains(id))
+            if (!known && !config.owners().contains(id) && !whitelist.isKnown(instance, id))
                 throw new IllegalArgumentException("玩家未登记");
             byte[] bytes;
             if (known) bytes = web.avatars.head(id);
@@ -1871,9 +1889,118 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                 if (!post) throw new IllegalArgumentException("需要POST");
                 json(e, 200, Map.of("file", backupAll().getFileName().toString()));
             }
+            case "/api/manager/whitelist/state" -> {
+                if (post) throw new IllegalArgumentException("只读接口");
+                json(e, 200, whitelistState(instance, archive));
+            }
+            case "/api/manager/whitelist/approve" -> {
+                if (!post) throw new IllegalArgumentException("需要POST");
+                JsonObject b = body(e);
+                whitelist.approveBlocked(
+                        instance,
+                        text(b, "playerId", 36),
+                        text(b, "code", 32),
+                        text(b, "note", 240),
+                        actorLabel(actor));
+                json(e, 200, whitelistState(instance, archive));
+            }
+            case "/api/manager/whitelist/dismiss" -> {
+                if (!post) throw new IllegalArgumentException("需要POST");
+                JsonObject b = body(e);
+                whitelist.dismissBlocked(instance, text(b, "playerId", 36), actorLabel(actor));
+                json(e, 200, whitelistState(instance, archive));
+            }
+            case "/api/manager/whitelist/add" -> {
+                if (!post) throw new IllegalArgumentException("需要POST");
+                JsonObject b = body(e);
+                whitelist.addManual(
+                        instance,
+                        text(b, "identifier", 64),
+                        text(b, "note", 240),
+                        actorLabel(actor));
+                json(e, 200, whitelistState(instance, archive));
+            }
+            case "/api/manager/whitelist/import" -> {
+                if (!post) throw new IllegalArgumentException("需要POST");
+                JsonObject b = body(e);
+                JsonArray ids = array(b, "playerIds", 500);
+                List<String> list = new ArrayList<>(ids.size());
+                for (JsonElement el : ids) {
+                    if (!el.isJsonPrimitive()) throw new IllegalArgumentException("玩家列表格式无效");
+                    list.add(el.getAsString());
+                }
+                JsonObject st =
+                        instance.isBlank() ? new JsonObject() : store.state(instance, archive);
+                String activeArchive = st.has("archiveId") ? st.get("archiveId").getAsString() : "";
+                whitelist.importHistory(
+                        instance, activeArchive, list, text(b, "note", 240), actorLabel(actor));
+                json(e, 200, whitelistState(instance, archive));
+            }
+            case "/api/manager/whitelist/note" -> {
+                if (!post) throw new IllegalArgumentException("需要POST");
+                JsonObject b = body(e);
+                whitelist.updateNote(
+                        instance, text(b, "playerId", 36), text(b, "note", 240), actorLabel(actor));
+                json(e, 200, whitelistState(instance, archive));
+            }
+            case "/api/manager/whitelist/remove" -> {
+                if (!post) throw new IllegalArgumentException("需要POST");
+                JsonObject b = body(e);
+                String playerId = text(b, "playerId", 36);
+                boolean kickIfOnline = bool(b, "kickIfOnline", false);
+                whitelist.removeMember(instance, playerId, kickIfOnline, actorLabel(actor));
+                if (kickIfOnline) {
+                    store.enqueueKickIfConnected(instance, playerId, actorLabel(actor));
+                }
+                json(e, 200, whitelistState(instance, archive));
+            }
+            case "/api/manager/whitelist/toggle" -> {
+                if (!post) throw new IllegalArgumentException("需要POST");
+                JsonObject b = body(e);
+                whitelist.toggleEnabled(instance, bool(b, "enabled", false), actorLabel(actor));
+                json(e, 200, whitelistState(instance, archive));
+            }
+            case "/api/manager/whitelist/settings" -> {
+                if (!post) throw new IllegalArgumentException("需要POST");
+                JsonObject b = body(e);
+                whitelist.saveSettings(instance, b, actorLabel(actor));
+                json(e, 200, whitelistState(instance, archive));
+            }
             default -> json(e, 404, Map.of("error", "Manager接口不存在"));
         }
         return true;
+    }
+
+    private String actorLabel(TitleService.Actor actor) {
+        if (actor == null) return "管理员";
+        if (actor.player() != null) {
+            try {
+                JsonObject prof = platform.profile(actor.player().toString());
+                if (prof.has("profile") && prof.get("profile").isJsonObject()) {
+                    JsonObject po = prof.getAsJsonObject("profile");
+                    if (po.has("name") && !po.get("name").isJsonNull()) {
+                        String n = po.get("name").getAsString();
+                        if (!n.isBlank()) return n;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            return actor.player().toString();
+        }
+        return actor.name() != null && !actor.name().isBlank() ? actor.name() : "管理员";
+    }
+
+    private JsonObject whitelistState(String instance, String archive) throws Exception {
+        JsonObject st = instance.isBlank() ? new JsonObject() : store.state(instance, archive);
+        String activeArchive = st.has("archiveId") ? st.get("archiveId").getAsString() : "";
+        boolean connected =
+                st.has("connected")
+                        && st.get("connected").getAsBoolean()
+                        && (!st.has("historical") || !st.get("historical").getAsBoolean());
+        Presence p = presence.get(instance);
+        Set<UUID> onlinePlayers =
+                p != null && p.until() > System.currentTimeMillis() ? p.players() : Set.of();
+        return whitelist.state(instance, onlinePlayers, activeArchive, connected);
     }
 
     private void stream(

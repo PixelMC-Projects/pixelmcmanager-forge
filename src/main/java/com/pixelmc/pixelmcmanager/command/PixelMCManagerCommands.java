@@ -4,9 +4,9 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.pixelmc.pixelmcmanager.PixelMCManager;
 import com.pixelmc.pixelmcmanager.audit.AuditEntry;
 import com.pixelmc.pixelmcmanager.audit.AuditService;
-import com.pixelmc.pixelmcmanager.PixelMCManager;
 import com.pixelmc.pixelmcmanager.config.PermissionConfig;
 import com.pixelmc.pixelmcmanager.config.WelcomeConfig;
 import com.pixelmc.pixelmcmanager.config.WelcomeConfigManager;
@@ -15,13 +15,15 @@ import com.pixelmc.pixelmcmanager.maintenance.StopServerScheduler;
 import com.pixelmc.pixelmcmanager.maintenance.TimeArgumentParser;
 import com.pixelmc.pixelmcmanager.placeholder.PlaceholderContext;
 import com.pixelmc.pixelmcmanager.placeholder.PlaceholderResolver;
-import com.pixelmc.pixelmcmanager.runtime.ServerRuntimeStats;
 import com.pixelmc.pixelmcmanager.restart.IdleRestartScheduler;
+import com.pixelmc.pixelmcmanager.runtime.ServerRuntimeStats;
 import com.pixelmc.pixelmcmanager.stats.PlayerStats;
 import com.pixelmc.pixelmcmanager.stats.PlayerStatsEntry;
 import com.pixelmc.pixelmcmanager.stats.PlayerStatsStore;
 import com.pixelmc.pixelmcmanager.text.TextTemplateParser;
 import com.pixelmc.pixelmcmanager.util.TimeFormatUtil;
+import com.pixelmc.pixelmcmanager.whitelist.WhitelistGate;
+
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -59,6 +61,7 @@ public final class PixelMCManagerCommands {
     private final MaintenanceScheduler maintenanceScheduler;
     private final ServerRuntimeStats runtimeStats;
     private final IdleRestartScheduler restartScheduler;
+    private final WhitelistGate whitelistGate;
 
     public PixelMCManagerCommands(
             WelcomeConfigManager configManager,
@@ -69,7 +72,8 @@ public final class PixelMCManagerCommands {
             StopServerScheduler stopServerScheduler,
             MaintenanceScheduler maintenanceScheduler,
             ServerRuntimeStats runtimeStats,
-            IdleRestartScheduler restartScheduler) {
+            IdleRestartScheduler restartScheduler,
+            WhitelistGate whitelistGate) {
         this.configManager = configManager;
         this.statsStore = statsStore;
         this.auditService = auditService;
@@ -79,6 +83,7 @@ public final class PixelMCManagerCommands {
         this.maintenanceScheduler = maintenanceScheduler;
         this.runtimeStats = runtimeStats;
         this.restartScheduler = restartScheduler;
+        this.whitelistGate = whitelistGate;
     }
 
     @SubscribeEvent
@@ -176,6 +181,19 @@ public final class PixelMCManagerCommands {
                                                 hasPermission(
                                                         source, permissions().serverStatsLevel))
                                 .executes(context -> serverStats(context.getSource())))
+                .then(
+                        Commands.literal("whitelist")
+                                .requires(
+                                        source ->
+                                                hasPermission(
+                                                        source, permissions().serverStatsLevel))
+                                .executes(context -> whitelistStatus(context.getSource()))
+                                .then(
+                                        Commands.literal("status")
+                                                .executes(
+                                                        context ->
+                                                                whitelistStatus(
+                                                                        context.getSource()))))
                 .then(
                         Commands.literal("stopserver")
                                 .requires(
@@ -857,6 +875,15 @@ public final class PixelMCManagerCommands {
             case SCHEDULED -> "已预定维护";
             case NONE -> "无";
         };
+    }
+
+    private int whitelistStatus(CommandSourceStack source) {
+        if (whitelistGate == null) {
+            send(source, "&c白名单模块未初始化。");
+            return 0;
+        }
+        send(source, "&6[PixelMC 白名单] &f" + whitelistGate.statusSummary());
+        return Command.SINGLE_SUCCESS;
     }
 
     private PermissionConfig permissions() {

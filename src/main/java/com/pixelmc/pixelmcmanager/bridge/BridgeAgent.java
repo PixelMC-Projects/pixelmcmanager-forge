@@ -1,6 +1,7 @@
 package com.pixelmc.pixelmcmanager.bridge;
 
 import static com.pixelmc.pixelmcmanager.api.ManagerBridgeApi.JSON;
+
 import com.google.gson.*;
 import com.pixelmc.pixelmcmanager.PixelMCManager;
 import com.pixelmc.pixelmcmanager.api.ManagerBridgeApi;
@@ -10,15 +11,7 @@ import com.pixelmc.pixelmcmanager.config.*;
 import com.pixelmc.pixelmcmanager.maintenance.*;
 import com.pixelmc.pixelmcmanager.restart.IdleRestartScheduler;
 import com.pixelmc.pixelmcmanager.stats.*;
-import java.net.*;
-import java.net.http.*;
-import java.lang.management.*;
-import java.nio.file.*;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.time.Duration;
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.*;
+
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.storage.LevelResource;
@@ -27,6 +20,16 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.*;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.loading.FMLPaths;
+
+import java.lang.management.*;
+import java.net.*;
+import java.net.http.*;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
 
 /** Sampling is on the game thread; all HTTP, journal and disk work is on bounded daemon workers. */
 public final class BridgeAgent {
@@ -46,6 +49,10 @@ public final class BridgeAgent {
     private volatile int communityCapability;
     private volatile String communityRevision = "";
     private volatile String playerHubRevision = "";
+    private volatile String whitelistRevision = "";
+    private volatile com.pixelmc.pixelmcmanager.whitelist.WhitelistGate whitelistGate;
+    private final ConcurrentLinkedQueue<JsonObject> blockedWhitelistQueue =
+            new ConcurrentLinkedQueue<>();
     private final Map<String, String> rankingsTokens = new HashMap<>();
     private volatile int rankingsCapability;
 
@@ -142,6 +149,8 @@ public final class BridgeAgent {
         playerHubRevision = "";
         communityCapability = 0;
         communityRevision = "";
+        whitelistRevision = "";
+        blockedWhitelistQueue.clear();
         clearRankingReads();
         rankingsTokens.clear();
         rankingsCapability = 0;
@@ -249,7 +258,8 @@ public final class BridgeAgent {
         disk.shutdownNow();
         if (!awaitWorkers(1000))
             PixelMCManager.LOGGER.warn(
-                    "Manager bridge workers are still closing; next runtime will wait before reuse");
+                    "Manager bridge workers are still closing; next runtime will wait before"
+                            + " reuse");
     }
 
     public BridgeAgent(
@@ -281,6 +291,44 @@ public final class BridgeAgent {
 
     public String publicUrl() {
         return url;
+    }
+
+    public void attachWhitelistGate(com.pixelmc.pixelmcmanager.whitelist.WhitelistGate gate) {
+        this.whitelistGate = gate;
+        if (gate != null) {
+            gate.setBlockedReporter(this::enqueueWhitelistBlocked);
+        }
+    }
+
+    private void enqueueWhitelistBlocked(JsonObject entry) {
+        if (entry == null) return;
+        while (blockedWhitelistQueue.size() >= 64) {
+            blockedWhitelistQueue.poll();
+        }
+        blockedWhitelistQueue.add(entry);
+    }
+
+    private void syncWhitelist(JsonObject response) {
+        if (response == null) return;
+        if (response.has("whitelistSync") && response.get("whitelistSync").isJsonObject()) {
+            JsonObject sync = response.getAsJsonObject("whitelistSync");
+            com.pixelmc.pixelmcmanager.whitelist.WhitelistGate gate = this.whitelistGate;
+            if (gate != null) {
+                MinecraftServer currentServer = this.server;
+                Path serverDir =
+                        currentServer != null ? currentServer.getServerDirectory().toPath() : null;
+                gate.applySync(sync, serverDir, disk);
+            }
+            if (sync.has("revision") && sync.get("revision").isJsonPrimitive()) {
+                whitelistRevision = sync.get("revision").getAsString();
+            } else if (response.has("whitelistRevision")
+                    && response.get("whitelistRevision").isJsonPrimitive()) {
+                whitelistRevision = response.get("whitelistRevision").getAsString();
+            }
+        } else if (response.has("whitelistRevision")
+                && response.get("whitelistRevision").isJsonPrimitive()) {
+            whitelistRevision = response.get("whitelistRevision").getAsString();
+        }
     }
 
     public boolean rejectMobileJoin(ServerPlayer player) {
@@ -393,7 +441,8 @@ public final class BridgeAgent {
                                             .getAsJsonArray();
                             if (values.size() > 100000)
                                 throw new IllegalStateException(
-                                        "Login journal limit exceeded; retain it and inspect manually");
+                                        "Login journal limit exceeded; retain it and inspect"
+                                                + " manually");
                             values.forEach(v -> pendingLogins.add(v.getAsJsonObject()));
                         }
                         spool = new TelemetrySpool(folder.resolve("telemetry"), run);
@@ -836,6 +885,7 @@ public final class BridgeAgent {
                 rankingsRevision(response);
                 updatesRevision(response);
                 communityRevision(response);
+                syncWhitelist(response);
                 try {
                     if (playerHubScope != null) playerHubScope.hello(response);
                 } catch (Exception cacheFailure) {
@@ -869,12 +919,23 @@ public final class BridgeAgent {
                 JsonObject ack;
                 while ((ack = ackQueue.poll()) != null && acks.size() < 32) acks.add(ack);
                 inflight.add("acks", acks);
+                inflight.addProperty("whitelistRevision", whitelistRevision);
+                JsonArray blocked = new JsonArray();
+                JsonObject blockedItem;
+                while ((blockedItem = blockedWhitelistQueue.poll()) != null
+                        && blocked.size() < 32) {
+                    blocked.add(blockedItem);
+                }
+                if (blocked.size() > 0) {
+                    inflight.add("whitelistBlocked", blocked);
+                }
             }
             if (inflight != null) {
                 JsonObject response = request("snapshot", inflight);
                 rankingsRevision(response);
                 updatesRevision(response);
                 communityRevision(response);
+                syncWhitelist(response);
                 if (response.get("ack").getAsLong() >= inflight.get("seq").getAsLong()) {
                     remove(pendingLogins, inflight.getAsJsonArray("logins").size());
                     spool.acknowledge();
@@ -893,6 +954,7 @@ public final class BridgeAgent {
             platformStorage = 0;
             playerHubCapability = 0;
             playerHubRevision = "";
+            whitelistRevision = "";
             rankingsCapability = 0;
             rankingsTokens.clear();
             if (playerHubScope != null) playerHubScope.disconnected();
@@ -1318,8 +1380,13 @@ public final class BridgeAgent {
                 UUID id = UUID.fromString(p.get("player").getAsString());
                 ServerPlayer player = server.getPlayerList().getPlayer(id);
                 if (player == null) throw new IllegalStateException("玩家已离线");
-                player.connection.disconnect(
-                        net.minecraft.network.chat.Component.literal("管理员已将你移出服务器。"));
+                String reason =
+                        p.has("reason")
+                                        && p.get("reason").isJsonPrimitive()
+                                        && !p.get("reason").getAsString().isBlank()
+                                ? p.get("reason").getAsString().strip()
+                                : "管理员已将你移出服务器。";
+                player.connection.disconnect(net.minecraft.network.chat.Component.literal(reason));
                 yield "已移出玩家";
             }
             case "process.prepare" -> {
@@ -1428,7 +1495,8 @@ public final class BridgeAgent {
                             "Manager final synchronization pending; archive remains locked");
             } catch (Exception e) {
                 PixelMCManager.LOGGER.warn(
-                        "Manager final synchronization was not acknowledged; archive remains locked");
+                        "Manager final synchronization was not acknowledged; archive remains"
+                                + " locked");
             }
         }
         stopWorkers();
@@ -1442,7 +1510,8 @@ public final class BridgeAgent {
             if (com.pixelmc.pixelmcmanager.compat.BackgroundExecutorShutdown.closeMca(
                     getClass().getClassLoader()))
                 PixelMCManager.LOGGER.info(
-                        "MCA background executor shutdown requested after server stopped; queued tasks may finish normally");
+                        "MCA background executor shutdown requested after server stopped; queued"
+                                + " tasks may finish normally");
         } catch (ReflectiveOperationException | RuntimeException failure) {
             PixelMCManager.LOGGER.warn(
                     "Optional MCA shutdown integration unavailable: {}",

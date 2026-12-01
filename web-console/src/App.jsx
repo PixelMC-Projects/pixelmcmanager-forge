@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowCounterClockwise, ArrowRight, ArrowUpRight, BookBookmark, CaretDown, ChartLine, Check, Clock, Cube, Database, GearSix, Globe, House, Info, Lightning, List, Memory, Moon, Pause, Play, Robot, Sun, Users, WarningCircle, X } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowRight, ArrowUpRight, BookBookmark, CaretDown, ChartLine, Check, Clock, Cube, Database, GearSix, Globe, House, Info, Lightning, List, Memory, Moon, Pause, Play, Robot, ShieldCheck, Sun, Users, WarningCircle, X } from '@phosphor-icons/react';
 import { Trend } from './Trend';
 import { formatDate, formatPlayTime, uptime, useTelemetry } from './telemetry';
 import { DetailView } from './views';
@@ -19,6 +19,7 @@ const navigation = [
   { id: 'overview', name: '总览', icon: House },
   { id: 'performance', name: '性能', icon: ChartLine },
   { id: 'players', name: '玩家', icon: Users },
+  { id: 'whitelist', name: '白名单', icon: ShieldCheck },
   { id: 'worlds', name: '世界与存档', icon: Globe },
   { id: 'management', name: '服务器管理', icon: SlidersIcon },
   { id: 'titles', name: '称号管理', icon: BookBookmark },
@@ -114,8 +115,8 @@ export function App({ WenzhouWorkspace }) {
   const view = titlePage && !preferences.titles ? 'overview' : page;
   const wenzhouEnabled=!!wenzhouExtension&&wenzhouExtension.enabled!==false;
   const visiblePreferences={...preferences,titles:preferences.titles&&!!platform.value?.extensions?.some(e=>e.id==='memorialtitles'&&e.enabled!==false),fortunes:preferences.fortunes&&!!platform.value?.extensions?.some(e=>e.id==='dailyfortunes'&&e.enabled!==false),hub:preferences.hub!==false&&!!platform.value?.extensions?.some(e=>e.id==='playerhub'&&e.enabled!==false)};
-  const context = { telemetry, preferences:visiblePreferences, setPreferences, navigate, inspect: setDrawer, toast };
-  const subtitle = { performance: '从 Tick 到内存，查看运行细节。', players: '当前在线玩家与服务器登记档案。', worlds: '维度、区块与存档概况。', management: '关服预约、维护、重启与聊天公告。', titles: '创建、整理与编辑服务器称号。', 'title-players':'查看玩家收藏，管理称号归属。', 'title-activity':'查阅称号的发放、撤销与编辑记录。', 'title-settings':'称号展示、首登奖励与数据备份。', fortunes:'整理签诗与解签，配置每一支签的抽取机会。', 'fortune-players':'按日收藏，查看玩家各自走过的时日。', 'fortune-activity':'追溯签文、概率与设置的每一次变动。', 'fortune-settings':'管理每日抽签、遗失补领与展示方式。', 'hub-players':'查看与编辑玩家公开展示的资料和精选收藏。', 'hub-history':'按整合包管理玩家的旅途回忆、补记与纪念展示。', 'hub-updates':'记录整合包的每次变化，管理玩家的点赞与私密反馈。', 'hub-settings':'配置玩家手册的页面入口与互动方式。', 'hub-rankings':'查看玩家的美食品鉴、签笺收藏与累计在线时长。', ...Object.fromEntries(wenzhouRoutes.map(route=>[route.id,route.description])), settings: '界面偏好、整合包档案与数据维护。' };
+  const context = { telemetry, preferences:visiblePreferences, setPreferences, navigate, inspect: setDrawer, toast, setUnsaved: setTitleDirty };
+  const subtitle = { performance: '从 Tick 到内存，查看运行细节。', players: '当前在线玩家与服务器登记档案。', whitelist: '管理全平台白名单准入、近期拦截核验码与自定义拒登提示。', worlds: '维度、区块与存档概况。', management: '关服预约、维护、重启与聊天公告。', titles: '创建、整理与编辑服务器称号。', 'title-players':'查看玩家收藏，管理称号归属。', 'title-activity':'查阅称号的发放、撤销与编辑记录。', 'title-settings':'称号展示、首登奖励与数据备份。', fortunes:'整理签诗与解签，配置每一支签的抽取机会。', 'fortune-players':'按日收藏，查看玩家各自走过的时日。', 'fortune-activity':'追溯签文、概率与设置的每一次变动。', 'fortune-settings':'管理每日抽签、遗失补领与展示方式。', 'hub-players':'查看与编辑玩家公开展示的资料和精选收藏。', 'hub-history':'按整合包管理玩家的旅途回忆、补记与纪念展示。', 'hub-updates':'记录整合包的每次变化，管理玩家的点赞与私密反馈。', 'hub-settings':'配置玩家手册的页面入口与互动方式。', 'hub-rankings':'查看玩家的美食品鉴、签笺收藏与累计在线时长。', ...Object.fromEntries(wenzhouRoutes.map(route=>[route.id,route.description])), settings: '界面偏好、整合包档案与数据维护。' };
   return <div className={`app integrated-plugins ${mobileMenu ? 'mobile-menu-open' : ''}`} data-theme={preferences.theme}>
     <Sidebar page={view} navigate={navigate} preferences={{...visiblePreferences,[WENZHOU_ID]:preferences[wenzhouExtension?.preference||WENZHOU_ID]!==false&&wenzhouEnabled}} setPreferences={setPreferences} closeMenu={() => setMobileMenu(false)}/>
     {mobileMenu && <button className="sidebar-scrim" aria-label="关闭导航" onClick={() => setMobileMenu(false)}/>}

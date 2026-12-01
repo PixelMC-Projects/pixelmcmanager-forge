@@ -1,0 +1,431 @@
+/* PixelMC Manager · 白名单管理样式（严格复用 listChrome / titles-module 主题变量与间距规范） */
+.app .whitelist-module {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.app .whitelist-module .wl-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.app .whitelist-module .wl-status-chip.is-on {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+  color: var(--text);
+}
+.app .whitelist-module .wl-status-chip .status-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.app .whitelist-module .wl-search-tools {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.app .whitelist-module .wl-window-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--canvas);
+}
+.app .whitelist-module .wl-window-toggle button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 4px;
+}
+.app .whitelist-module .wl-window-toggle button.active {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.app .whitelist-module .wl-density-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--secondary);
+  font-size: 11px;
+}
+.app .whitelist-module .wl-density-btn:hover,
+.app .whitelist-module .wl-density-btn[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* 最近拦截表：玩家 | 核验码 | 拦截时间 | 快捷备注 | 操作 */
+.app .whitelist-module .wl-blocked-grid {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.4fr) minmax(110px, 0.75fr) minmax(120px, 0.85fr) minmax(160px, 1.35fr) 128px;
+  gap: 14px;
+  align-items: center;
+}
+.app .whitelist-module .wl-blocked-row {
+  padding: 14px 30px;
+  min-height: 72px;
+  border-bottom: 1px solid var(--soft-border);
+  font-size: 12px;
+  color: var(--secondary);
+  flex-shrink: 0;
+}
+.app .whitelist-module .wl-blocked-row:hover {
+  background: var(--surface);
+}
+.app .whitelist-module[data-density='compact'] .wl-blocked-row,
+.app .whitelist-module[data-density='compact'] .wl-member-row {
+  min-height: 54px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+.app .whitelist-module .wl-code-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.app .whitelist-module .wl-code-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--canvas));
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  color: var(--text);
+}
+.app .whitelist-module .wl-code-badge.is-expired {
+  background: var(--canvas);
+  border-color: var(--soft-border);
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.app .whitelist-module .wl-code-ttl {
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.app .whitelist-module .wl-inline-note {
+  width: 100%;
+  min-width: 0;
+  height: 31px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--canvas);
+  color: var(--text);
+  font-size: 12px;
+}
+.app .whitelist-module .wl-inline-note:focus {
+  border-color: var(--accent);
+}
+
+.app .whitelist-module .wl-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* 白名单成员表：玩家 | 备注 | 加入方式 | 加入时间 | 操作 */
+.app .whitelist-module .wl-member-grid {
+  display: grid;
+  grid-template-columns: minmax(175px, 1.5fr) minmax(140px, 1.35fr) minmax(115px, 0.9fr) minmax(125px, 0.9fr) 118px;
+  gap: 14px;
+  align-items: center;
+}
+.app .whitelist-module .wl-member-row {
+  padding: 14px 30px;
+  min-height: 72px;
+  border-bottom: 1px solid var(--soft-border);
+  font-size: 12px;
+  color: var(--secondary);
+  flex-shrink: 0;
+}
+.app .whitelist-module .wl-member-row:hover {
+  background: var(--surface);
+}
+.app .whitelist-module .wl-note-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--secondary);
+}
+.app .whitelist-module .wl-source-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app .whitelist-module .wl-time {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 玩家身份列（严格遵循第 5 节：头像 + 名字前 5px 状态点 + 下置 UUID） */
+.app .whitelist-module .wl-player-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.app .whitelist-module .wl-player-id {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.app .whitelist-module .wl-player-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app .whitelist-module .wl-player-uuid {
+  font-size: 10px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 富文本编辑器本身始终保留游戏深色画布，确保浅色主题下白色/黄色 MC 文本依旧清晰 */
+.app .whitelist-module .message-rich-input {
+  background: #141417;
+  color: #e7e7eb;
+  border-color: var(--border);
+  color-scheme: dark;
+}
+
+/* MC 深色拒登界面实时预览（双主题保持真实游戏深色底） */
+.app .whitelist-module .wl-mc-screen {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(164, 154, 227, 0.09), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 4px),
+    #141417;
+  color: #e7e7eb;
+  color-scheme: dark;
+  padding: 22px 14px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.app .whitelist-module .wl-mc-screen-label {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #8f8e97;
+  border-bottom: 1px solid #26262c;
+  padding-bottom: 10px;
+  margin-bottom: 4px;
+}
+.app .whitelist-module .wl-mc-message {
+  width: 100%;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.85;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+.app .whitelist-module .wl-mc-message .message-live-preview {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.85;
+}
+.app .whitelist-module .wl-mc-buttons {
+  width: min(310px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.app .whitelist-module .wl-mc-hub-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.app .whitelist-module .wl-mc-btn {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid #4d4d57;
+  background: linear-gradient(180deg, #3c3c44, #2d2d34);
+  color: #f0f0f4;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.app .whitelist-module .wl-mc-btn:hover {
+  border-color: #867bc9;
+  background: linear-gradient(180deg, #484656, #353442);
+}
+.app .whitelist-module .wl-mc-btn.copied {
+  border-color: #6ab58d;
+  color: #9be0b9;
+}
+.app .whitelist-module .wl-mc-btn.vanilla {
+  border-color: #42424a;
+  background: #2c2c31;
+  color: #c9c9d1;
+  cursor: default;
+}
+.app .whitelist-module .wl-mc-preview-tip {
+  font-size: 11px;
+  color: #8b8a94;
+  text-align: center;
+  margin: 0;
+  line-height: 1.6;
+}
+
+/* 导入历史玩家列表 */
+.app .whitelist-module .wl-import-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--soft-border);
+  border-radius: 6px;
+  max-height: 340px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.app .whitelist-module .wl-import-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--soft-border);
+  cursor: pointer;
+}
+.app .whitelist-module .wl-import-row:last-child {
+  border-bottom: 0;
+}
+.app .whitelist-module .wl-import-row:hover {
+  background: var(--surface);
+}
+.app .whitelist-module .wl-import-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.app .whitelist-module .wl-kick-checkbox {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--border));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger) 6%, var(--canvas));
+  color: var(--text) !important;
+  cursor: pointer;
+}
+
+/* 响应式窄屏适配（对齐 module.css 1100 / 760 / 540 断点） */
+@media (max-width: 1100px) {
+  .app .whitelist-module .wl-blocked-grid {
+    grid-template-columns: minmax(150px, 1.3fr) minmax(105px, 0.8fr) minmax(140px, 1.2fr) 120px;
+  }
+  .app .whitelist-module .wl-blocked-grid > :nth-child(3) {
+    display: none;
+  }
+  .app .whitelist-module .wl-member-grid {
+    grid-template-columns: minmax(150px, 1.4fr) minmax(120px, 1.2fr) minmax(105px, 0.85fr) 110px;
+  }
+  .app .whitelist-module .wl-member-grid > :nth-child(4) {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .app .whitelist-module .wl-blocked-row,
+  .app .whitelist-module .wl-member-row {
+    padding-left: 19px;
+    padding-right: 19px;
+  }
+  .app .whitelist-module .wl-blocked-grid {
+    grid-template-columns: minmax(120px, 1.2fr) minmax(95px, 0.8fr) 114px;
+  }
+  .app .whitelist-module .wl-blocked-grid > :nth-child(4) {
+    display: none;
+  }
+  .app .whitelist-module .wl-member-grid {
+    grid-template-columns: minmax(130px, 1.3fr) minmax(90px, 1fr) 104px;
+  }
+  .app .whitelist-module .wl-member-grid > :nth-child(3) {
+    display: none;
+  }
+}
+
+@media (max-width: 540px) {
+  .app .whitelist-module .wl-blocked-row,
+  .app .whitelist-module .wl-member-row {
+    padding-left: 16px;
+    padding-right: 16px;
+    gap: 10px;
+  }
+  .app .whitelist-module .wl-search-tools .wl-density-btn > span {
+    display: none;
+  }
+  .app .whitelist-module .wl-mc-hub-row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -2,7 +2,8 @@
 const colors = ['000000','0000aa','00aa00','00aaaa','aa0000','aa00aa','ffaa00','aaaaaa','555555','5555ff','55ff55','55ffff','ff5555','ff55ff','ffff55','ffffff'];
 const formats = {k:'obfuscated',l:'bold',m:'strike',n:'underline',o:'italic'};
 const globalNames = [['online','在线人数'],['max','人数上限'],['date','当前日期'],['time','当前时间']];
-export const messagePlaceholders = scope => (scope === 'global' ? globalNames : [['player','玩家名称'],['uuid','玩家 UUID'],...globalNames,['join_count','登录次数'],['playtime','累计游玩时长'],['playtime_hours','累计小时'],['playtime_minutes','累计分钟'],['ping','玩家延迟'],['first_join_date','首次登录日期'],['last_join_date','上次登录日期']]).map(([name,label])=>({token:`{${name}}`,label}));
+const whitelistNames = [['player','玩家名称'],['code','6 位核验码'],['group','QQ 群号'],['ttl','核验码有效分钟'],['uuid','玩家 UUID']];
+export const messagePlaceholders = scope => (scope === 'global' ? globalNames : scope === 'whitelist' ? whitelistNames : [['player','玩家名称'],['uuid','玩家 UUID'],...globalNames,['join_count','登录次数'],['playtime','累计游玩时长'],['playtime_hours','累计小时'],['playtime_minutes','累计分钟'],['ping','玩家延迟'],['first_join_date','首次登录日期'],['last_join_date','上次登录日期']]).map(([name,label])=>({token:`{${name}}`,label}));
 export function resolveMessage(input, values = {}) {
   return input.replace(/\{([a-zA-Z0-9_]+)}/g,(token,name)=>Object.hasOwn(values,name)?String(values[name]):token);
 }

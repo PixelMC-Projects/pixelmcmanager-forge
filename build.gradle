@@ -276,6 +276,13 @@ tasks.register("writePlayerHubUpdatesTestClasspath") { dependsOn "managerChecksC
 tasks.register("playerHubCommunityLogicTest",JavaExec){dependsOn restartChecksClasses;classpath=sourceSets.restartChecks.runtimeClasspath + sourceSets.main.compileClasspath;mainClass="com.pixelmc.pixelmcmanager.api.PlayerHubCommunityLogicTest"}
 tasks.named("check").configure{dependsOn "playerHubCommunityLogicTest"}
 
+tasks.register("whitelistGateLogicTest", JavaExec) {
+    dependsOn restartChecksClasses
+    classpath = sourceSets.restartChecks.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = "com.pixelmc.pixelmcmanager.whitelist.WhitelistGateLogicTest"
+}
+tasks.named("check").configure { dependsOn "whitelistGateLogicTest" }
+
 tasks.register("modpackGatewayTest", JavaExec) {
     dependsOn "managerChecksClasses"
     classpath = sourceSets.managerChecks.runtimeClasspath

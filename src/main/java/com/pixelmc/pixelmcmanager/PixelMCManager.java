@@ -10,12 +10,15 @@ import com.pixelmc.pixelmcmanager.event.WelcomeEventHandler;
 import com.pixelmc.pixelmcmanager.maintenance.MaintenanceScheduler;
 import com.pixelmc.pixelmcmanager.maintenance.StopServerScheduler;
 import com.pixelmc.pixelmcmanager.placeholder.PlaceholderResolver;
-import com.pixelmc.pixelmcmanager.runtime.ServerRuntimeStats;
 import com.pixelmc.pixelmcmanager.restart.IdleRestartScheduler;
+import com.pixelmc.pixelmcmanager.runtime.ServerRuntimeStats;
 import com.pixelmc.pixelmcmanager.stats.PlayerStatsStore;
 import com.pixelmc.pixelmcmanager.text.TextTemplateParser;
+import com.pixelmc.pixelmcmanager.whitelist.WhitelistGate;
+
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
+
 import org.slf4j.Logger;
 
 @Mod(PixelMCManager.MOD_ID)
@@ -41,6 +44,7 @@ public final class PixelMCManager {
         IdleRestartScheduler restartScheduler =
                 new IdleRestartScheduler(configManager, stopServerScheduler, auditService);
         ServerRuntimeStats runtimeStats = new ServerRuntimeStats();
+        WhitelistGate whitelistGate = new WhitelistGate(configManager, textParser, LOGGER);
         var bridge =
                 new com.pixelmc.pixelmcmanager.bridge.BridgeAgent(
                         statsStore,
@@ -48,6 +52,7 @@ public final class PixelMCManager {
                         maintenanceScheduler,
                         stopServerScheduler,
                         restartScheduler);
+        bridge.attachWhitelistGate(whitelistGate);
 
         MinecraftForge.EVENT_BUS.register(
                 new WelcomeEventHandler(
@@ -60,7 +65,8 @@ public final class PixelMCManager {
                         maintenanceScheduler,
                         runtimeStats,
                         restartScheduler,
-                        bridge));
+                        bridge,
+                        whitelistGate));
         MinecraftForge.EVENT_BUS.register(bridge);
         MinecraftForge.EVENT_BUS.register(bridge.foodBook());
         net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
@@ -79,7 +85,8 @@ public final class PixelMCManager {
                         stopServerScheduler,
                         maintenanceScheduler,
                         runtimeStats,
-                        restartScheduler));
+                        restartScheduler,
+                        whitelistGate));
 
         configManager.loadOrCreate();
         LOGGER.info("PixelMC Manager loaded.");

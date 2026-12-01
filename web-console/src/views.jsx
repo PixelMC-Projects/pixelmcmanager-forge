@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Moon, Sun } from '@phosphor-icons/react';
 import { Toggle } from './App';
 import { Performance } from './Performance';
@@ -8,15 +8,20 @@ import {Archives} from './Archives';
 import { Management, initialManagement } from './Management';
 import { useRegisteredExtensions } from './extensionRegistry';
 import { WENZHOU_ID } from './wenzhouRoutes';
+import { WhitelistWorkspace } from './whitelist/WhitelistWorkspace';
+import { createWhitelistApi } from './whitelist/api';
 
 function PanelHeading({ children, note }) { return <div className="detail-section-heading"><h2>{children}</h2>{note && <span>{note}</span>}</div>; }
 
-export function DetailView({ page, telemetry: t, preferences, setPreferences, navigate, inspect, toast }) {
+export function DetailView({ page, telemetry: t, preferences, setPreferences, navigate, inspect, toast, setUnsaved }) {
   const [management, setManagement] = useState(initialManagement);
+  const whitelistApi = useMemo(() => createWhitelistApi(t.platform), [t.platform.instance, t.platform.archive]);
 
   if (page === 'performance') return <Performance telemetry={t} preferences={preferences}/>;
 
   if (page === 'players') return <PlayerRoster telemetry={t} inspect={inspect}/>;
+
+  if (page === 'whitelist') return <WhitelistWorkspace api={whitelistApi} toast={toast} setUnsaved={setUnsaved} theme={preferences.theme} revision={t.platform?.value?.whitelistRevision || ''}/>;
 
   if (page === 'worlds') return <WorldView telemetry={t}/>;
 
