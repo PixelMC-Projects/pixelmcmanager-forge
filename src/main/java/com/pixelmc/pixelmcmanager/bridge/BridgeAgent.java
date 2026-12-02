@@ -53,7 +53,10 @@ public final class BridgeAgent {
     private volatile com.pixelmc.pixelmcmanager.whitelist.WhitelistGate whitelistGate;
     private final ConcurrentLinkedQueue<JsonObject> blockedWhitelistQueue =
             new ConcurrentLinkedQueue<>();
+    private static final long ONLINE_RANKING_BROADCAST_INTERVAL_NS = 15_000_000_000L;
     private final Map<String, String> rankingsTokens = new HashMap<>();
+    private long lastOnlineRankingNotifyNs;
+    private boolean onlineRankingNotifyPending;
     private volatile int rankingsCapability;
 
     private record RankingRead(
@@ -153,6 +156,8 @@ public final class BridgeAgent {
         blockedWhitelistQueue.clear();
         clearRankingReads();
         rankingsTokens.clear();
+        lastOnlineRankingNotifyNs = 0;
+        onlineRankingNotifyPending = false;
         rankingsCapability = 0;
         foodBook.clear();
         run = UUID.randomUUID().toString();
@@ -1019,6 +1024,20 @@ public final class BridgeAgent {
             if (revision.length() > 160 || revision.equals(rankingsTokens.get(board))) continue;
             rankingsTokens.put(board, revision);
             mask |= 1 << index;
+        }
+        if ((mask & 4) != 0) {
+            onlineRankingNotifyPending = true;
+            mask &= ~4;
+        }
+        long nowNs = System.nanoTime();
+        if (onlineRankingNotifyPending
+                && (mask != 0
+                        || lastOnlineRankingNotifyNs == 0L
+                        || nowNs - lastOnlineRankingNotifyNs
+                                >= ONLINE_RANKING_BROADCAST_INTERVAL_NS)) {
+            mask |= 4;
+            onlineRankingNotifyPending = false;
+            lastOnlineRankingNotifyNs = nowNs;
         }
         if (mask == 0) return;
         MinecraftServer target = server;
