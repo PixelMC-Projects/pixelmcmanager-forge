@@ -19,7 +19,7 @@ function validate(draft) {
   const chars = Array.from(textOf(draft));
   if (!chars.length || chars.length > 80 || draft.name.segments.length > 32) throw new Error('称号须为1–80个字符，最多32个文字段。');
   if (/[\u0000-\u001f\u007f§]/.test(chars.join(''))) throw new Error('称号不可包含控制字符或 §，请使用样式选项。');
-  if (!Number.isInteger(Number(draft.icon)) || Number(draft.icon) < 0 || Number(draft.icon) > 2147483647) throw new Error('图标编号须为有效的非负整数。');
+  if (!Number.isInteger(Number(draft.icon || 0)) || Number(draft.icon || 0) < 0 || Number(draft.icon || 0) > 2147483647) throw new Error('图标编号须为有效的非负整数。');
   validatePresentation(draft.presentation);
   const used = new Set();
   if (draft.name.gradients.length > 16) throw new Error('最多16组渐变。');
@@ -74,11 +74,9 @@ export function TitleEditor({ title, close, saved, writable, settings, categorie
         <label>称号说明<textarea rows={3} maxLength={2048} value={draft.description} onChange={e => set('description', e.target.value)} /></label>
         <div className="form-columns"><label>来源 / 整合包<input value={draft.source} maxLength={256} onChange={e => set('source', e.target.value)} /></label><div className="field-group"><span className="field-label">分类</span><Select label="分类" editable value={draft.category} onChange={value => set('category',value)} options={[...new Set(['纪念',...categories])].filter(Boolean).map(value => ({value,label:value}))} disabled={busy || !writable}/></div></div>
         <label>获取说明<textarea rows={2} maxLength={512} value={draft.acquisition} onChange={e => set('acquisition', e.target.value)} /></label>
-        <label>图标编号<input type="number" step="1" min="0" max="2147483647" value={draft.icon} onChange={e => set('icon', e.target.value)} required /></label>
-        <p className="field-help">图标编号对应客户端资源包的 CustomModelData；未配置美术时使用命名牌。</p>
         <PresentationFields title={draft} onChange={value => set('presentation', value)} disabled={busy || !writable}/>
         <Switch label="图鉴公开" description="尚未获得该称号的玩家可以在图鉴中查看。" value={draft.visible} onChange={v => set('visible', v)} />
-        <Switch label="是否绝版" description="开启后停止发放，原持有者仍可佩戴；游戏内以金色标注已绝版。" value={!draft.issuable} onChange={v => set('issuable', !v)} />
+        <Switch label="是否绝版" description="开启后停止发放，仅持有者可见（不占未获得图鉴空位），原持有者仍可佩戴。" value={!draft.issuable} onChange={v => set('issuable', !v)} />
       </div>}
       {tab === 1 && <div className="form-group"><div className="segment-list">{draft.name.segments.map((s, i) => <button type="button" key={i} className={i === part ? 'selected' : ''} onClick={() => setPart(i)}>{i + 1} · {s.text.slice(0, 8) || '空文字段'}</button>)}</div>
         <div className="inline-actions"><button type="button" className="button secondary" disabled={draft.name.segments.length >= 32} onClick={() => { const next = draft.name.segments.length; updateName(n => ({ ...n, segments: [...n.segments, segment()] })); setPart(next); }}><Plus size={14} />新增文字段</button><button type="button" className="button quiet" disabled={draft.name.segments.length <= 1} onClick={removePart}><Trash size={14} />删除本段</button></div>

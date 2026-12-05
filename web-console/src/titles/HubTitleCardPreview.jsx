@@ -14,9 +14,11 @@ function Symbol({ name, size = 12, ...props }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{(iconPaths[name] || iconPaths.leaf).map(([tag, attributes], index) => React.createElement(tag, { ...attributes, key:index }))}</svg>;
 }
 export function HubTitleCardPreview({ title }) {
-  const value = { badge:'leaf', rarity:'none', theme:'slate', ...title.presentation };
+  const value = { badge:'leaf', rarity:'none', theme:'slate', edition:'none', ...title.presentation };
   const theme = presets.themes.find(item => item.id === value.theme) || presets.themes.at(-1);
   const rarity = presets.rarities.find(item => item.id === value.rarity) || presets.rarities[0];
+  const edition = presets.editions.find(item => item.id === value.edition) || presets.editions[0];
+  const limited = edition.id !== 'none';
   const host = useRef(null), label = useRef(null), card = useRef(null);
   const [scale, setScale] = useState(1), [fontSize, setFontSize] = useState(20);
   useLayoutEffect(() => {
@@ -25,7 +27,6 @@ export function HubTitleCardPreview({ title }) {
     return () => observer.disconnect();
   }, []);
   useLayoutEffect(() => {
-    // Same native rule: fit from20px down to11px, then clip with an ellipsis.
     const node = label.current; node.style.fontSize = '20px';
     const next = Math.max(11, Math.min(20, 20 * TITLE_WIDTH / Math.max(TITLE_WIDTH,node.scrollWidth)));
     node.style.fontSize = `${next}px`; setFontSize(next);
@@ -40,16 +41,31 @@ export function HubTitleCardPreview({ title }) {
   return <div className="hub-title-preview">
     <div className="hub-title-card-stage" ref={host} style={{height:HEIGHT*scale+32}}>
       <div className="hub-title-card-scale" style={{width:WIDTH,height:HEIGHT,transform:`scale(${scale})`}}>
-        <div className="hub-title-card title-tile selected" ref={card} role="img" aria-label={`${textOf(title) || '玩家称号'}，玩家称号卡片预览：已获得、已佩戴、已选中（示例状态）`} onPointerMove={tilt} onPointerLeave={reset} style={{'--tile':hex(theme.accent),'--tile-light':hex(theme.light),'--rarity':hex(rarity.color)}}>
+        <div
+          className={`hub-title-card title-tile selected${limited ? ` is-limited is-edition-${edition.id}` : ''}`}
+          ref={card}
+          role="img"
+          aria-label={`${textOf(title) || '玩家称号'}，玩家称号卡片预览：已获得、已佩戴、已选中（示例状态）`}
+          onPointerMove={tilt}
+          onPointerLeave={reset}
+          style={{'--tile':hex(theme.accent),'--tile-light':hex(theme.light),'--rarity':hex(rarity.color)}}
+        >
           <div className="hub-title-card-front">
             <span className="title-emblem" aria-hidden="true"><span className="emblem-back"/><span className="emblem-front"><Symbol name={value.badge==='personal'?'user-round':value.badge} size={33}/></span></span>
-            <span className="tile-copy"><span className="tile-category">{title.category || '纪念称号'}</span><span className="hub-title-rich" ref={label} title={textOf(title)} style={{fontSize,width:TITLE_WIDTH}}><RichName value={title.name}/></span>{rarity.label && <span className="tile-rarity">{rarity.label}</span>}</span>
+            <span className="tile-copy">
+              <span className="tile-category">
+                {title.category || '纪念称号'}
+                {limited && <em className="tile-edition-tag">{edition.tag}</em>}
+              </span>
+              <span className="hub-title-rich" ref={label} title={textOf(title)} style={{fontSize,width:TITLE_WIDTH}}><RichName value={title.name}/></span>
+              {rarity.label && <span className="tile-rarity">{rarity.label}{limited ? ` · ${edition.label}` : ''}</span>}
+            </span>
             <span className="equipped-tag"><Symbol name="check" size={12}/>已佩戴</span>
             <span className="tile-footer"><span className="tile-date"><Symbol name="calendar-days" size={12}/>2026/11/04</span><span className="tile-quality"><Symbol name="check" size={12}/>已选中</span></span>
           </div>
         </div>
       </div>
     </div>
-    <p className="field-help hub-title-preview-sample">预览状态为示例：已获得、已佩戴、已选中；获得日期为 2026/11/04。</p>
+    <p className="field-help hub-title-preview-sample">预览状态为示例：已获得、已佩戴、已选中；典藏特装将同步作用于 Hub 列表与详情卡。</p>
   </div>;
 }

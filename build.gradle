@@ -193,7 +193,7 @@ tasks.named('processManagerServiceResources').configure {
         into 'licenses/wenzhou-admin'
     }
     from('web-console/dist/client') { into 'web' }
-    from(new File(titlesRoot, 'web-console/src/titlePresentationPresets.json'))
+    from(new File(titlesRoot, 'src/main/resources/titlePresentationPresets.json'))
     from(new File(fortunesRoot, 'src/main/resources/defaults')) { into 'defaults' }
 }
 tasks.register('managerServiceJar', Jar) {
