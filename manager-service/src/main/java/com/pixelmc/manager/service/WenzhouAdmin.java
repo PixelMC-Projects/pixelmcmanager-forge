@@ -7,6 +7,7 @@ import com.pixelmc.wenzhouai.manager.WzAdminBackend;
 import com.pixelmc.wenzhouai.manager.WzDirectory;
 import com.pixelmc.wenzhouai.service.WzStoredAdmin;
 import com.sun.net.httpserver.HttpExchange;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,7 +24,6 @@ final class WenzhouAdmin {
     private static final int MAX_BODY = 262144;
     private final Path source;
     private final UUID owner;
-    private final WenzhouKnowledge knowledge;
     private final WzOpenAiCredential credential;
     private final WenzhouOpenAi openAi;
     private final WzAdminBackend backend;
@@ -67,7 +67,8 @@ final class WenzhouAdmin {
                     terraConfigChanged,
                     terraQuotaChanged);
         } catch (IOException | RuntimeException failure) {
-            System.err.println("Invalid wenzhou-admin.properties; WenZhou saved data is unavailable.");
+            System.err.println(
+                    "Invalid wenzhou-admin.properties; WenZhou saved data is unavailable.");
             return null;
         }
     }
@@ -83,9 +84,9 @@ final class WenzhouAdmin {
             Consumer<UUID> terraGrantChanged,
             Runnable terraConfigChanged,
             Consumer<UUID> terraQuotaChanged) {
-        if (!source.isAbsolute()) throw new IllegalArgumentException("Expected absolute source directory");
+        if (!source.isAbsolute())
+            throw new IllegalArgumentException("Expected absolute source directory");
         this.source = source;
-        this.knowledge = new WenzhouKnowledge(source.resolve("memory"));
         this.owner = owner;
         this.terraGrantChanged = terraGrantChanged;
         this.terraConfigChanged = terraConfigChanged;
@@ -94,17 +95,23 @@ final class WenzhouAdmin {
         credential = new WzOpenAiCredential(data);
         billing = new WzProjectBilling(data, credential::revision, terraConfigChanged);
         openAi = new WenzhouOpenAi(credential, billing);
-        terraGateway = new WzTerraGateway(
-                terraLedger, data, openAi::available, openAi::projectConnection, billing);
-        WzDirectory directory = new WzDirectory(input -> {
-            try {
-                return CompletableFuture.completedFuture(platform.request(input));
-            } catch (Exception unavailable) {
-                return CompletableFuture.failedFuture(unavailable);
-            }
-        });
-        backend = new WzAdminBackend(data.resolve("wenzhou/admin-audit.jsonl"), directory,
-                new WzStoredAdmin(source, directory, notify, quotaNotify));
+        terraGateway =
+                new WzTerraGateway(
+                        terraLedger, data, openAi::available, openAi::projectConnection, billing);
+        WzDirectory directory =
+                new WzDirectory(
+                        input -> {
+                            try {
+                                return CompletableFuture.completedFuture(platform.request(input));
+                            } catch (Exception unavailable) {
+                                return CompletableFuture.failedFuture(unavailable);
+                            }
+                        });
+        backend =
+                new WzAdminBackend(
+                        data.resolve("wenzhou/admin-audit.jsonl"),
+                        directory,
+                        new WzStoredAdmin(source, directory, notify, quotaNotify));
     }
 
     static JsonObject storageManifest() {
@@ -131,8 +138,7 @@ final class WenzhouAdmin {
                 String id = fields.next().getAsJsonObject().get("id").getAsString();
                 if ((version < 5 && (id.equals("reminders") || id.equals("received_shares")))
                         || (version < 4 && WzDirectory.MODEL_PREFERENCES.equals(id))
-                        || (version < 3 && WzDirectory.INTRO_SEEN.equals(id)))
-                    fields.remove();
+                        || (version < 3 && WzDirectory.INTRO_SEEN.equals(id))) fields.remove();
             }
         }
         return expected.equals(supplied);
@@ -145,9 +151,18 @@ final class WenzhouAdmin {
         String service = modified("service.json");
         String history = modified("conversations");
         snapshot.addProperty("wenzhouHistoryRevision", boot + ":" + history + ":" + service);
-        snapshot.addProperty("wenzhouKnowledgeRevision", boot + ":" + modified("memory"));
         snapshot.addProperty("wenzhouPlayersRevision", players);
-        snapshot.addProperty("wenzhouServiceRevision", boot + ":" + config + ":" + service + ":" + modified("credential.json") + ":" + modified("chatgpt-revision"));
+        snapshot.addProperty(
+                "wenzhouServiceRevision",
+                boot
+                        + ":"
+                        + config
+                        + ":"
+                        + service
+                        + ":"
+                        + modified("credential.json")
+                        + ":"
+                        + modified("chatgpt-revision"));
     }
 
     private String modified(String name) {
@@ -183,40 +198,74 @@ final class WenzhouAdmin {
             }
             case "terra.configure" -> {
                 boolean limits = input.size() != 3;
-                if (limits) requireFields(input, "effort", "fast", "revision", "weeklyLimitNanoUsd", "monthlyLimitNanoUsd",
-                        "serverMonthlyLimitNanoUsd", "quotaEnabled", "serverQuotaEnabled");
+                if (limits)
+                    requireFields(
+                            input,
+                            "effort",
+                            "fast",
+                            "revision",
+                            "weeklyLimitNanoUsd",
+                            "monthlyLimitNanoUsd",
+                            "serverMonthlyLimitNanoUsd",
+                            "quotaEnabled",
+                            "serverQuotaEnabled");
                 else requireFields(input, "effort", "fast", "revision");
                 String effort = requiredString(input, "effort", 16);
                 boolean fast = requiredFlag(input, "fast");
                 long revision = revision(input);
-                JsonObject response = limits
-                        ? terraLedger.configure(effort, fast, revision, amount(input, "weeklyLimitNanoUsd"),
-                                amount(input, "monthlyLimitNanoUsd"), amount(input, "serverMonthlyLimitNanoUsd"),
-                                requiredFlag(input, "quotaEnabled"), requiredFlag(input, "serverQuotaEnabled"), actor)
-                        : terraLedger.configure(effort, fast, revision, actor);
+                JsonObject response =
+                        limits
+                                ? terraLedger.configure(
+                                        effort,
+                                        fast,
+                                        revision,
+                                        amount(input, "weeklyLimitNanoUsd"),
+                                        amount(input, "monthlyLimitNanoUsd"),
+                                        amount(input, "serverMonthlyLimitNanoUsd"),
+                                        requiredFlag(input, "quotaEnabled"),
+                                        requiredFlag(input, "serverQuotaEnabled"),
+                                        actor)
+                                : terraLedger.configure(effort, fast, revision, actor);
                 terraConfigChanged.run();
                 yield withCredential(response);
             }
             case "terra.resume" -> {
                 requireFields(input, "revision", "holdId");
-                billing.resume(requiredString(input, "revision", 100), requiredString(input, "holdId", 36));
+                billing.resume(
+                        requiredString(input, "revision", 100),
+                        requiredString(input, "holdId", 36));
                 yield withCredential(terraLedger.settings());
             }
             case "terra.credential" -> {
                 requireFields(input, "key", "revision");
-                String key = input.get("key").isJsonNull() ? null : requiredString(input, "key", 4096);
-                JsonObject response = credential.change(key, requiredString(input, "revision", 100));
+                String key =
+                        input.get("key").isJsonNull() ? null : requiredString(input, "key", 4096);
+                JsonObject response =
+                        credential.change(key, requiredString(input, "revision", 100));
                 terraConfigChanged.run();
                 yield response;
             }
             case "terra.quota" -> {
                 String mode = requiredString(input, "mode", 16);
                 boolean custom = mode.equals("custom");
-                if (custom) requireFields(input, "playerId", "mode", "revision", "customWeeklyLimitNanoUsd", "customMonthlyLimitNanoUsd");
+                if (custom)
+                    requireFields(
+                            input,
+                            "playerId",
+                            "mode",
+                            "revision",
+                            "customWeeklyLimitNanoUsd",
+                            "customMonthlyLimitNanoUsd");
                 else requireFields(input, "playerId", "mode", "revision");
                 UUID player = UUID.fromString(requiredString(input, "playerId", 36));
-                JsonObject result = terraLedger.editQuota(player, mode, custom ? amount(input, "customWeeklyLimitNanoUsd") : null,
-                        custom ? amount(input, "customMonthlyLimitNanoUsd") : null, revision(input), actor);
+                JsonObject result =
+                        terraLedger.editQuota(
+                                player,
+                                mode,
+                                custom ? amount(input, "customWeeklyLimitNanoUsd") : null,
+                                custom ? amount(input, "customMonthlyLimitNanoUsd") : null,
+                                revision(input),
+                                actor);
                 terraQuotaChanged.accept(player);
                 yield result;
             }
@@ -226,7 +275,9 @@ final class WenzhouAdmin {
 
     private JsonObject withCredential(JsonObject settings) {
         settings.add("credential", credential.status());
-        billing.status().entrySet().forEach(field -> settings.add(field.getKey(), field.getValue()));
+        billing.status()
+                .entrySet()
+                .forEach(field -> settings.add(field.getKey(), field.getValue()));
         return settings;
     }
 
@@ -275,13 +326,14 @@ final class WenzhouAdmin {
     }
 
     void handle(HttpExchange exchange, String action, UUID actor) throws Exception {
-        if (!owner.equals(actor))
-            throw new SecurityException("请使用已配置的服主管理账号");
+        if (!owner.equals(actor)) throw new SecurityException("请使用已配置的服主管理账号");
         if (!"POST".equals(exchange.getRequestMethod()) || !action.matches("[a-z][a-z.]{0,31}"))
             throw new IllegalArgumentException("问舟管理接口无效");
         byte[] content = exchange.getRequestBody().readNBytes(MAX_BODY + 1);
         if (content.length > MAX_BODY) throw new IllegalArgumentException("问舟请求超出大小限制");
-        var payload = JsonParser.parseString(new String(content, java.nio.charset.StandardCharsets.UTF_8));
+        var payload =
+                JsonParser.parseString(
+                        new String(content, java.nio.charset.StandardCharsets.UTF_8));
         if (!payload.isJsonObject()) throw new IllegalArgumentException("问舟请求数据无效");
         if (action.equals("openai.status") || action.equals("openai.respond")) {
             JsonObject input = payload.getAsJsonObject();
@@ -305,11 +357,7 @@ final class WenzhouAdmin {
             return;
         }
         JsonObject input = payload.getAsJsonObject();
-        JsonObject response = switch (action) {
-            case "knowledge.list" -> knowledge.list(input);
-            case "knowledge.detail" -> knowledge.detail(input);
-            default -> backend.request(action, input, actor);
-        };
+        JsonObject response = backend.request(action, input, actor);
         Wire.playerJson(exchange, 200, response);
     }
 }

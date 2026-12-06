@@ -128,7 +128,6 @@ export function App({ WenzhouWorkspace }) {
       {!pluginPage&&(telemetry.lostFrames>0||telemetry.totals?.counterWarnings>0)&&<div className="stale-notice" role="status"><WarningCircle size={16}/><span>{telemetry.lostFrames>0?'采集缓冲曾溢出，部分性能样本缺失；游戏继续运行。':'检测到统计回档，后台保留较高累计值。请核对世界检查点，未自动叠加或覆盖数据。'}</span></div>}
       {platform.value?.offsiteBackup?.configured && !platform.value.offsiteBackup.healthy && <div className="stale-notice" role="alert"><WarningCircle size={16}/><span>{platform.value.offsiteBackup.warning || '数据库异地备份异常，请检查服务器定时备份任务。'}</span></div>}
       {view === 'overview' ? <Dashboard {...context}/> : titlePage && visiblePreferences.titles ? <TitlesWorkspace page={view} {...context} setUnsaved={setTitleDirty}/> : fortunePage && visiblePreferences.fortunes ? <FortuneWorkspace page={view} {...context} setUnsaved={setTitleDirty}/> : hubPage && visiblePreferences.hub ? (view === 'hub-players' || view === 'hub-history' ? <HubCommunityWorkspace page={view} {...context} setUnsaved={setTitleDirty}/> : view === 'hub-rankings' ? <HubRankingsWorkspace {...context}/> : <HubWorkspace page={view} {...context} setUnsaved={setTitleDirty}/>) : wenzhouPage ? (wenzhouEnabled && WenzhouWorkspace ? <WenzhouWorkspace page={view}
-        knowledgeRevision={platform.value?.wenzhouKnowledgeRevision}
         historyRevision={platform.value?.wenzhouHistoryRevision}
         playersRevision={platform.value?.wenzhouPlayersRevision}
         serviceRevision={platform.value?.wenzhouServiceRevision}
