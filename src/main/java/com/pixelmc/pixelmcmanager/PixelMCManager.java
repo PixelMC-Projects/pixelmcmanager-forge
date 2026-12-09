@@ -6,6 +6,7 @@ import com.pixelmc.pixelmcmanager.command.PixelMCManagerCommands;
 import com.pixelmc.pixelmcmanager.config.WelcomeConfigManager;
 import com.pixelmc.pixelmcmanager.event.AnnouncementScheduler;
 import com.pixelmc.pixelmcmanager.event.DelayedMessageScheduler;
+import com.pixelmc.pixelmcmanager.event.LoginAdmissionGate;
 import com.pixelmc.pixelmcmanager.event.WelcomeEventHandler;
 import com.pixelmc.pixelmcmanager.maintenance.MaintenanceScheduler;
 import com.pixelmc.pixelmcmanager.maintenance.StopServerScheduler;
@@ -53,6 +54,13 @@ public final class PixelMCManager {
                         stopServerScheduler,
                         restartScheduler);
         bridge.attachWhitelistGate(whitelistGate);
+        LoginAdmissionGate.install(
+                new LoginAdmissionGate(
+                        stopServerScheduler,
+                        bridge,
+                        restartScheduler,
+                        maintenanceScheduler,
+                        whitelistGate));
 
         MinecraftForge.EVENT_BUS.register(
                 new WelcomeEventHandler(

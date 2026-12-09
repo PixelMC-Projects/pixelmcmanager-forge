@@ -3,6 +3,7 @@ package com.pixelmc.pixelmcmanager.maintenance;
 import com.pixelmc.pixelmcmanager.config.WelcomeConfig;
 import com.pixelmc.pixelmcmanager.config.WelcomeConfigManager;
 import com.pixelmc.pixelmcmanager.text.TextTemplateParser;
+
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
@@ -100,11 +101,19 @@ public final class MaintenanceScheduler {
         return StatusSnapshot.none();
     }
 
-    public synchronized boolean rejectMaintenanceJoin(ServerPlayer player) {
+    public synchronized Component checkMaintenanceJoinRejection() {
         if (!manualMaintenanceActive) {
+            return null;
+        }
+        return parse(REJECT_MESSAGE);
+    }
+
+    public synchronized boolean rejectMaintenanceJoin(ServerPlayer player) {
+        Component rejection = checkMaintenanceJoinRejection();
+        if (rejection == null) {
             return false;
         }
-        player.connection.disconnect(parse(REJECT_MESSAGE));
+        player.connection.disconnect(rejection);
         return true;
     }
 

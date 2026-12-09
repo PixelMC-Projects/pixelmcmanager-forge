@@ -4,10 +4,12 @@ import com.pixelmc.pixelmcmanager.PixelMCManager;
 import com.pixelmc.pixelmcmanager.audit.AuditService;
 import com.pixelmc.pixelmcmanager.config.WelcomeConfigManager;
 import com.pixelmc.pixelmcmanager.maintenance.StopServerScheduler;
+
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraftforge.fml.loading.FMLPaths;
+
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -80,9 +82,15 @@ public final class IdleRestartScheduler {
         state.playerJoined();
     }
 
+    public Component checkRestartJoinRejection() {
+        if (!state.dispatched()) return null;
+        return Component.literal("服务器正在重启，请稍后重连。");
+    }
+
     public boolean rejectRestartJoin(ServerPlayer player) {
-        if (!state.dispatched()) return false;
-        player.connection.disconnect(Component.literal("服务器正在重启，请稍后重连。"));
+        Component rejection = checkRestartJoinRejection();
+        if (rejection == null) return false;
+        player.connection.disconnect(rejection);
         return true;
     }
 

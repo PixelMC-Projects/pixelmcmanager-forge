@@ -1,0 +1,14 @@
+{
+  "mappings": {
+    "com/pixelmc/pixelmcmanager/mixin/PlayerListMixin": {
+      "canPlayerLogin": "Lnet/minecraft/server/players/PlayerList;m_6418_(Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile;)Lnet/minecraft/network/chat/Component;"
+    }
+  },
+  "data": {
+    "searge": {
+      "com/pixelmc/pixelmcmanager/mixin/PlayerListMixin": {
+        "canPlayerLogin": "Lnet/minecraft/server/players/PlayerList;m_6418_(Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile;)Lnet/minecraft/network/chat/Component;"
+      }
+    }
+  }
+}

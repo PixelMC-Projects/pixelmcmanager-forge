@@ -4,10 +4,12 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.pixelmc.pixelmcmanager.PixelMCManager;
+
 import net.minecraftforge.fml.loading.FMLPaths;
+
 import org.slf4j.Logger;
 
 import java.io.IOException;
@@ -28,9 +30,13 @@ public final class WelcomeConfigManager {
     private String lastError = "";
 
     public WelcomeConfigManager(Logger logger) {
+        this(logger, FMLPaths.CONFIGDIR.get());
+    }
+
+    public WelcomeConfigManager(Logger logger, Path configDir) {
         this.logger = logger;
-        this.configPath = FMLPaths.CONFIGDIR.get().resolve(PixelMCManager.MOD_ID + ".json");
-        this.legacyConfigPath = FMLPaths.CONFIGDIR.get().resolve(LEGACY_MOD_ID + ".json");
+        this.configPath = configDir.resolve(PixelMCManager.MOD_ID + ".json");
+        this.legacyConfigPath = configDir.resolve(LEGACY_MOD_ID + ".json");
     }
 
     public WelcomeConfig getConfig() {

@@ -336,10 +336,15 @@ public final class BridgeAgent {
         }
     }
 
+    public net.minecraft.network.chat.Component checkMobileJoinRejection() {
+        if (System.currentTimeMillis() >= mobileHoldUntil) return null;
+        return net.minecraft.network.chat.Component.literal("服务器正在执行启停操作，请稍后重连。");
+    }
+
     public boolean rejectMobileJoin(ServerPlayer player) {
-        if (System.currentTimeMillis() >= mobileHoldUntil) return false;
-        player.connection.disconnect(
-                net.minecraft.network.chat.Component.literal("服务器正在执行启停操作，请稍后重连。"));
+        net.minecraft.network.chat.Component rejection = checkMobileJoinRejection();
+        if (rejection == null) return false;
+        player.connection.disconnect(rejection);
         return true;
     }
 

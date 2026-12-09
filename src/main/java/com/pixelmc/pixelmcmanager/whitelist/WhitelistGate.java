@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.authlib.GameProfile;
 import com.pixelmc.pixelmcmanager.config.WelcomeConfig;
 import com.pixelmc.pixelmcmanager.config.WelcomeConfigManager;
 import com.pixelmc.pixelmcmanager.text.TextTemplateParser;
@@ -177,29 +178,29 @@ public final class WhitelistGate {
         return playerId != null && current.members().contains(playerId);
     }
 
-    public boolean rejectJoinIfNeeded(ServerPlayer player) {
-        if (player == null) {
-            return false;
+    public Component checkJoinRejection(GameProfile profile) {
+        if (profile == null) {
+            return null;
         }
         Snapshot current = this.snapshot;
         if (!current.enabled()) {
-            return false;
+            return null;
         }
-        UUID playerId = player.getUUID();
-        if (current.members().contains(playerId)) {
-            return false;
+        UUID playerId = profile.getId();
+        if (playerId == null || current.members().contains(playerId)) {
+            return null;
         }
 
         long now = System.currentTimeMillis();
-        String playerName = player.getGameProfile().getName();
+        String playerName = profile.getName();
+        String safeName = playerName == null || playerName.isBlank() ? "Player" : playerName;
         IssuedCode issued = issueOrReuseCode(playerId, current, now);
         Component disconnectComponent =
-                renderDisconnectMessage(current, playerName, playerId, issued.code());
-        player.connection.disconnect(disconnectComponent);
+                renderDisconnectMessage(current, safeName, playerId, issued.code());
 
         JsonObject blocked = new JsonObject();
         blocked.addProperty("id", playerId.toString().toLowerCase(Locale.ROOT));
-        blocked.addProperty("name", playerName);
+        blocked.addProperty("name", safeName);
         blocked.addProperty("code", issued.code());
         blocked.addProperty("blockedAt", now);
         blocked.addProperty("expiresAt", issued.expiresAt());
@@ -211,9 +212,21 @@ public final class WhitelistGate {
 
         logger.info(
                 "PixelMC whitelist blocked player {} ({}) code={}",
-                playerName,
+                safeName,
                 playerId,
                 issued.code());
+        return disconnectComponent;
+    }
+
+    public boolean rejectJoinIfNeeded(ServerPlayer player) {
+        if (player == null) {
+            return false;
+        }
+        Component rejection = checkJoinRejection(player.getGameProfile());
+        if (rejection == null) {
+            return false;
+        }
+        player.connection.disconnect(rejection);
         return true;
     }
 
