@@ -95,3 +95,164 @@
 @supports selector(::-webkit-scrollbar){.integrated-plugins .sidebar nav{scrollbar-width:auto;scrollbar-color:auto}}
 .fortunes-module .fp-player-open>img{width:32px;height:32px;flex-shrink:0;image-rendering:pixelated;border-radius:3px}
 .fortunes-module .fp-profile-identity>img{width:40px;height:40px;flex-shrink:0;image-rendering:pixelated;border-radius:3px}
+
+/* Seasonal winter frost fortune paper styles (素雪笺 & 霜雪银笺). */
+.fp-day-detail-tags{display:inline-flex;align-items:center;gap:10px}
+.fp-paper-tag{display:inline-flex;align-items:center;font-size:10px;line-height:1.4;letter-spacing:.03em;padding:2px 7px;border-radius:3px;white-space:nowrap}
+.fp-paper-tag.snow{color:#a8cde4;background:rgba(128,176,208,.12);border:1px solid rgba(154,198,224,.26)}
+.fp-paper-tag.silver{color:#d8ecfb;background:linear-gradient(135deg,rgba(156,204,236,.2),rgba(210,234,250,.12));border:1px solid rgba(186,220,244,.42)}
+.fortunes-module[data-theme=light] .fp-paper-tag.snow{color:#3c6a89;background:rgba(92,146,184,.09);border-color:rgba(92,146,184,.26)}
+.fortunes-module[data-theme=light] .fp-paper-tag.silver{color:#235275;background:linear-gradient(135deg,rgba(116,170,208,.18),rgba(182,216,238,.16));border-color:rgba(82,138,178,.42)}
+
+.fp-reading.paper.fp-paper-winter{overflow:hidden;isolation:isolate}
+.fp-reading.paper.fp-paper-winter .fp-reading-text{position:relative;z-index:1}
+.fp-reading.paper.fp-paper-winter header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:6px}
+.fp-reading.paper.fp-paper-winter header>strong{grid-column:1;grid-row:1}
+.fp-reading.paper.fp-paper-winter header>.fp-paper-badge{grid-column:2;grid-row:1;justify-self:end}
+.fp-reading.paper.fp-paper-winter header>.fp-grade-text{grid-column:1 / -1;grid-row:2}
+.fp-paper-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:3px;font-size:10px;line-height:1.5;letter-spacing:.04em;font-weight:450;white-space:nowrap}
+.fp-paper-badge i{width:4px;height:4px;transform:rotate(45deg);flex-shrink:0}
+
+.fp-reading.paper.fp-paper-snow{
+  background:radial-gradient(circle at 90% 12%,rgba(164,204,230,.08) 0%,transparent 44%),linear-gradient(155deg,#171d23 0%,#14191f 58%,#182028 100%);
+  border:1px solid #304150;
+  box-shadow:inset 0 0 0 1px rgba(182,214,234,.08);
+  color:#e4eef5;
+  --secondary:#b7c8d6;
+  --soft-border:rgba(154,189,214,.18);
+  --gold:#cbb78a;
+}
+.fp-reading.paper.fp-paper-snow .fp-paper-badge.snow{color:#b4d5ea;background:rgba(132,179,209,.12);border:1px solid rgba(156,198,224,.28)}
+.fp-reading.paper.fp-paper-snow .fp-paper-badge.snow i{background:#9bc9e6}
+.fp-reading.paper.fp-paper-snow footer b{color:#d8c18b}
+
+.fp-reading.paper.fp-paper-silver{
+  background:
+    radial-gradient(circle at 92% 10%,rgba(198,228,250,.14) 0%,transparent 42%),
+    radial-gradient(circle at 8% 92%,rgba(146,196,232,.10) 0%,transparent 40%),
+    linear-gradient(148deg,#18232e 0%,#151e28 48%,#1c2936 100%);
+  border:1px solid #4c6d87;
+  box-shadow:inset 0 0 0 1px rgba(214,234,248,.20),inset 0 0 0 4px rgba(154,198,230,.06),0 4px 16px rgba(6,14,24,.22);
+  color:#eef6fc;
+  --secondary:#c5d7e6;
+  --soft-border:rgba(182,214,238,.24);
+  --gold:#dec389;
+}
+.fp-reading.paper.fp-paper-silver::before,.fp-reading.paper.fp-paper-silver::after{
+  content:'';position:absolute;width:12px;height:12px;pointer-events:none;z-index:0;opacity:.48;
+}
+.fp-reading.paper.fp-paper-silver::before{top:6px;left:6px;border-top:1px solid #a8cde8;border-left:1px solid #a8cde8;border-top-left-radius:2px}
+.fp-reading.paper.fp-paper-silver::after{right:6px;bottom:6px;border-right:1px solid #a8cde8;border-bottom:1px solid #a8cde8;border-bottom-right-radius:2px}
+.fp-reading.paper.fp-paper-silver .fp-paper-badge.silver{color:#dfeffc;background:linear-gradient(135deg,rgba(164,208,238,.22),rgba(214,235,250,.12));border:1px solid rgba(190,222,244,.45)}
+.fp-reading.paper.fp-paper-silver .fp-paper-badge.silver i{background:#e4f3ff;box-shadow:0 0 0 1px rgba(170,214,244,.55)}
+.fp-reading.paper.fp-paper-silver footer b{color:#ebd194}
+
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-snow{
+  background:radial-gradient(circle at 90% 12%,rgba(128,176,208,.10) 0%,transparent 46%),linear-gradient(155deg,#f8fbfd 0%,#f1f6fa 58%,#eaf2f8 100%);
+  border-color:#cadbe7;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.85),inset 0 0 0 3px rgba(126,166,194,.08);
+  color:#253542;
+  --secondary:#4c6273;
+  --soft-border:rgba(91,134,166,.18);
+  --gold:#8c6e38;
+}
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-snow .fp-paper-badge.snow{color:#3d6b8a;background:rgba(92,146,184,.10);border-color:rgba(92,146,184,.28)}
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-snow .fp-paper-badge.snow i{background:#5286aa}
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-snow footer b{color:#8a6627}
+
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-silver{
+  background:
+    radial-gradient(circle at 92% 10%,rgba(128,178,214,.18) 0%,transparent 44%),
+    radial-gradient(circle at 8% 92%,rgba(160,200,228,.14) 0%,transparent 42%),
+    linear-gradient(148deg,#fbfdff 0%,#eff5fb 50%,#e4eff8 100%);
+  border-color:#9bbad2;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.92),inset 0 0 0 4px rgba(114,160,196,.12),0 4px 14px rgba(56,94,128,.08);
+  color:#1d3142;
+  --secondary:#3f586c;
+  --soft-border:rgba(88,134,170,.22);
+  --gold:#8c6a2c;
+}
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-silver::before,
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-silver::after{border-color:#6899be;opacity:.52}
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-silver .fp-paper-badge.silver{color:#245478;background:linear-gradient(135deg,rgba(122,174,212,.20),rgba(182,214,236,.18));border-color:rgba(86,142,182,.45)}
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-silver .fp-paper-badge.silver i{background:#346e98;box-shadow:0 0 0 1px rgba(102,158,198,.42)}
+.fortunes-module[data-theme=light] .fp-reading.paper.fp-paper-silver footer b{color:#967028}
+
+.fp-month-grid>button.fp-cell-snow:not(.outside){
+  background:linear-gradient(150deg,#17212b 0%,#141c24 58%,#18232d 100%);
+  border-color:#365066;
+  box-shadow:inset 0 0 0 1px rgba(176,214,238,.14);
+}
+.fp-month-grid>button.fp-cell-snow:not(.outside) time{color:#c8dfef}
+.fp-month-grid>button.fp-cell-snow:not(.outside):hover:not(:disabled):not(.selected){
+  background:linear-gradient(150deg,#1c2834 0%,#18222c 58%,#1d2b38 100%);
+  border-color:#4c6f8c;
+}
+.fp-month-grid>button.fp-cell-silver:not(.outside){
+  background:
+    radial-gradient(circle at 86% 14%,rgba(208,236,255,.22) 0%,transparent 52%),
+    linear-gradient(148deg,#1b2c3c 0%,#172533 50%,#213446 100%);
+  border-color:#6b96b8;
+  box-shadow:inset 0 0 0 1px rgba(220,240,255,.30),inset 0 1px 0 rgba(235,248,255,.34);
+}
+.fp-month-grid>button.fp-cell-silver:not(.outside) time{color:#e6f4ff;font-weight:500}
+.fp-month-grid>button.fp-cell-silver:not(.outside):hover:not(:disabled):not(.selected){
+  background:
+    radial-gradient(circle at 86% 14%,rgba(218,242,255,.28) 0%,transparent 54%),
+    linear-gradient(148deg,#213649 0%,#1c2d3d 50%,#273e53 100%);
+  border-color:#8ab6d8;
+}
+.fp-month-grid>button.fp-cell-winter.selected:not(.outside){
+  border-color:var(--accent);
+  outline:1px solid var(--accent);
+  outline-offset:1px;
+}
+.fp-month-grid>button.fp-cell-snow.selected:not(.outside){
+  background:linear-gradient(150deg,#1d2a37 0%,#17222d 58%,#1c2936 100%);
+  box-shadow:inset 0 0 0 1px rgba(186,222,244,.24);
+}
+.fp-month-grid>button.fp-cell-silver.selected:not(.outside){
+  box-shadow:inset 0 0 0 1px rgba(224,242,255,.42),inset 0 1px 0 rgba(240,250,255,.45);
+}
+
+.fortunes-module[data-theme=light] .fp-month-grid>button.fp-cell-snow:not(.outside){
+  background:linear-gradient(150deg,#f3f9fd 0%,#e9f2f9 58%,#e2eef7 100%);
+  border-color:#a9c6db;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.85),inset 0 0 0 2px rgba(102,154,192,.10);
+}
+.fortunes-module[data-theme=light] .fp-month-grid>button.fp-cell-snow:not(.outside) time{color:#2f5b7a}
+.fortunes-module[data-theme=light] .fp-month-grid>button.fp-cell-snow:not(.outside):hover:not(:disabled):not(.selected){
+  background:linear-gradient(150deg,#ebf5fc 0%,#e0edf7 58%,#d8e8f5 100%);
+  border-color:#84b0cf;
+}
+.fortunes-module[data-theme=light] .fp-month-grid>button.fp-cell-silver:not(.outside){
+  background:
+    radial-gradient(circle at 86% 14%,rgba(126,184,224,.28) 0%,transparent 54%),
+    linear-gradient(148deg,#f8fcff 0%,#e4f1fb 50%,#d4e8f7 100%);
+  border-color:#6fa2c7;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.94),inset 0 0 0 2.5px rgba(96,154,198,.20);
+}
+.fortunes-module[data-theme=light] .fp-month-grid>button.fp-cell-silver:not(.outside) time{color:#1c4c70;font-weight:500}
+.fortunes-module[data-theme=light] .fp-month-grid>button.fp-cell-silver:not(.outside):hover:not(:disabled):not(.selected){
+  background:
+    radial-gradient(circle at 86% 14%,rgba(114,176,220,.32) 0%,transparent 54%),
+    linear-gradient(148deg,#f3faff 0%,#dbeafa 50%,#cae1f5 100%);
+  border-color:#548eb8;
+}
+.fortunes-module[data-theme=light] .fp-month-grid>button.fp-cell-winter.selected:not(.outside){
+  border-color:var(--accent);
+  outline:1px solid var(--accent);
+  outline-offset:1px;
+}
+
+.fp-cell-paper-mark{position:absolute;top:6px;right:6px;width:5px;height:5px;transform:rotate(45deg);pointer-events:none}
+.fp-cell-paper-mark.snow{background:#92c1df;opacity:.9}
+.fp-cell-paper-mark.silver{width:6px;height:6px;background:#dceeff;box-shadow:0 0 0 1.5px rgba(154,206,242,.45)}
+.fortunes-module[data-theme=light] .fp-cell-paper-mark.snow{background:#4f86ab;opacity:.86}
+.fortunes-module[data-theme=light] .fp-cell-paper-mark.silver{background:#256490;box-shadow:0 0 0 1.5px rgba(96,156,198,.38)}
+
+.fp-calendar-paper-key{display:inline-block;width:10px;height:10px;border-radius:2px;flex-shrink:0}
+.fp-calendar-paper-key.snow{background:#18242f;border:1px solid #4a6f8c}
+.fp-calendar-paper-key.silver{background:linear-gradient(135deg,#21384d,#1a2c3c);border:1px solid #7aa8cc;box-shadow:inset 0 0 0 1px rgba(214,238,255,.28)}
+.fortunes-module[data-theme=light] .fp-calendar-paper-key.snow{background:#eaf3fa;border-color:#8cb5d2}
+.fortunes-module[data-theme=light] .fp-calendar-paper-key.silver{background:linear-gradient(135deg,#f6fbff,#d6eaf8);border-color:#5e95be;box-shadow:inset 0 0 0 1px rgba(255,255,255,.88)}

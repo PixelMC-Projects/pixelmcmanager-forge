@@ -1,5 +1,28 @@
 export const GRADES=['上上签','上吉签','中平签','小凶签','下下签'];
 export const GRADE_KEYS=['supreme','lucky','balanced','caution','adverse'];
+export const SEASON_PAPER_OPTIONS=[
+  {value:'none',label:'常规宣纸（默认）'},
+  {value:'winter_frost',label:'冬日霜雪 · 素雪笺 / 霜雪银笺'},
+];
+export const SEASON_PAPER_LABELS={none:'常规宣纸',winter_frost:'冬日霜雪'};
+export const HIGH_PAPER_GRADES=['上上签','上吉签'];
+export const normalizeSeasonPaper=v=>v==='winter_frost'?'winter_frost':'none';
+export const normalizeFortuneSettings=settings=>({...structuredClone(settings||{}),seasonPaper:normalizeSeasonPaper(settings?.seasonPaper)});
+export const formatSeasonPaper=v=>SEASON_PAPER_LABELS[v==null||v===''?'none':v]??String(v);
+export const displayFieldValue=(v,field)=>{
+  if(field==='seasonPaper')return formatSeasonPaper(v);
+  return Array.isArray(v)?v.join('\n'):typeof v==='boolean'?(v?'开启':'关闭'):typeof v==='object'&&v?JSON.stringify(v):String(v??'—');
+};
+export function resolvePaperTier(paperStyle,grade){
+  if(paperStyle!=='winter_frost')return null;
+  const silver=HIGH_PAPER_GRADES.includes(grade);
+  return {
+    style:'winter_frost',
+    tier:silver?'silver':'snow',
+    label:silver?'霜雪银笺':'素雪笺',
+    badge:silver?'冬驿 · 霜雪银笺':'冬驿 · 素雪笺',
+  };
+}
 
 
 export const collator=new Intl.Collator('zh-CN-u-co-pinyin',{sensitivity:'base',numeric:true});
