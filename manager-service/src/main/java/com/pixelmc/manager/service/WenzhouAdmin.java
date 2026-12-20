@@ -162,6 +162,8 @@ final class WenzhouAdmin {
                         + ":"
                         + modified("credential.json")
                         + ":"
+                        + modified("gemini/credential.json")
+                        + ":"
                         + modified("chatgpt-revision"));
     }
 

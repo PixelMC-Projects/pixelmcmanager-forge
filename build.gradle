@@ -147,6 +147,19 @@ def fortunesRoot = providers.gradleProperty('dailyFortunesDir').map { file(it) }
         file('../DailyFortunes').exists() ? file('../DailyFortunes') : file('../../../DailyFortunes'))
 def wenzhouRoot = providers.gradleProperty('wenzhouAgentDir').map { file(it) }.getOrElse(
         file('../WenZhou-Agent').exists() ? file('../WenZhou-Agent') : file('../../../WenZhou-Agent'))
+// Relocate only the package declaration. Forge must never load a split package from both mods.
+def loadoutSources = tasks.register('prepareLoadoutSources', Sync) {
+    from(new File(wenzhouRoot, 'src/main/java/com/pixelmc/wenzhouai/loadout')) {
+        include 'WzLoadoutReader.java', 'WzSynergyRules.java'
+        into 'com/pixelmc/pixelmcmanager/loadout'
+        filteringCharset = 'UTF-8'
+        filter { line -> line == 'package com.pixelmc.wenzhouai.loadout;' ?
+                'package com.pixelmc.pixelmcmanager.loadout;' : line }
+    }
+    into layout.buildDirectory.dir('generated/sources/loadout')
+}
+sourceSets.main.java.srcDir(loadoutSources)
+
 configurations { managerJdbc }
 dependencies { managerJdbc('org.mariadb.jdbc:mariadb-java-client:3.5.6') { transitive = false } }
 sourceSets {
@@ -160,6 +173,7 @@ sourceSets {
                 'com/pixelmc/wenzhouai/manager/WzDirectory.java',
                 'com/pixelmc/wenzhouai/service/WzStoredAdmin.java',
                 'com/pixelmc/wenzhouai/service/WzSettings.java',
+                'com/pixelmc/wenzhouai/service/WzGeminiSettings.java',
                 'com/pixelmc/wenzhouai/service/WzHistory.java',
                 'com/pixelmc/wenzhouai/service/WzThreadUsage.java',
                 'com/pixelmc/wenzhouai/service/WzData.java',
@@ -257,6 +271,13 @@ tasks.register('platformIntegrationTest', JavaExec) {
 
 // Own-player API checks use class loading only, without starting Minecraft.
 sourceSets.restartChecks.compileClasspath += sourceSets.main.compileClasspath
+tasks.register('playerLoadoutTest', JavaExec) {
+    dependsOn restartChecksClasses
+    classpath = sourceSets.restartChecks.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.pixelmc.pixelmcmanager.api.PlayerLoadoutTest'
+}
+tasks.named('check').configure { dependsOn 'playerLoadoutTest' }
+
 tasks.register('playerHubLogicTest', JavaExec) {
     dependsOn restartChecksClasses
     classpath = sourceSets.restartChecks.runtimeClasspath + sourceSets.main.compileClasspath

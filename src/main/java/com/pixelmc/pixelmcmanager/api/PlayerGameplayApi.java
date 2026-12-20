@@ -3,6 +3,12 @@ package com.pixelmc.pixelmcmanager.api;
 import static com.pixelmc.pixelmcmanager.api.GameplayData.*;
 
 import com.google.gson.*;
+import com.pixelmc.pixelmcmanager.loadout.WzLoadoutReader;
+import net.minecraftforge.event.OnDatapackSyncEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -14,9 +20,27 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
 /** Player-scoped, read-only server capability. No HTTP or client dependency. */
+@Mod.EventBusSubscriber(modid = "pixelmcmanager")
 public final class PlayerGameplayApi {
+    @SubscribeEvent
+    public static void start(ServerStartedEvent event) {
+        if (event.getServer().isDedicatedServer()) WzLoadoutReader.reload();
+    }
+
+    @SubscribeEvent
+    public static void reload(OnDatapackSyncEvent event) {
+        if (event.getPlayer() == null && event.getPlayerList().getServer().isDedicatedServer())
+            WzLoadoutReader.reload();
+    }
+
+    @SubscribeEvent
+    public static void stop(ServerStoppedEvent event) {
+        WzLoadoutReader.stop();
+    }
+
     private static final List<String> ACTIONS =
             List.of(
+                    "player_loadout",
                     "food_support",
                     "food_book_stats",
                     "structure_generation",
@@ -63,8 +87,7 @@ public final class PlayerGameplayApi {
                 || payload.length() > 1400) return reply("invalid_request", "无效的玩法查询。");
         try {
             var args = JsonParser.parseString(payload).getAsJsonObject();
-            if (!Set.of("target", "view", "page", "quantity").containsAll(args.keySet()))
-                return reply("invalid_request", "不接受额外字段。");
+            if (!allowedFields(action, args)) return reply("invalid_request", "不接受额外字段。");
             for (String key : List.of("target", "view")) {
                 if (args.has(key)
                         && (!args.get(key).isJsonPrimitive()
@@ -141,6 +164,11 @@ public final class PlayerGameplayApi {
         }
     }
 
+    static boolean allowedFields(String action, JsonObject args) {
+        if ("player_loadout".equals(action)) return args.size() == 0;
+        return Set.of("target", "view", "page", "quantity").containsAll(args.keySet());
+    }
+
     private static boolean validView(String kind, String view) {
         if (view.isEmpty()) return true;
         if (kind.equals("event_outputs")) return view.matches("[a-z][a-z0-9_]{0,63}");
@@ -163,6 +191,7 @@ public final class PlayerGameplayApi {
             return StructureGameplay.read(server, kind, target, page);
         var r =
                 switch (kind) {
+                    case "player_loadout" -> WzLoadoutReader.read(p);
                     case "food_support" ->
                             ModList.get().isLoaded("solcarrot")
                                     ? result("live", "已安装")

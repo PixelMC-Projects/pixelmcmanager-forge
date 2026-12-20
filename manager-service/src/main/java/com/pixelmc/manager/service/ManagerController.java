@@ -83,7 +83,7 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
         rankings = new PlayerHubRankingsStore(store);
         community = new PlayerHubCommunityStore(store);
         whitelist = new WhitelistStore(store);
-        store.rankings(rankings);
+        if (config.unified()) store.rankings(rankings);
         try {
             store.migrate();
             platform.migrate();
@@ -632,7 +632,8 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
         JsonObject response = new JsonObject();
         try {
             if (!config.unified()) throw new IllegalStateException("PlayerHub 更新日志需要统一平台存储");
-            if (!text(b, "op", 64).equals("playerHub")) throw new SecurityException("玩家更新日志操作未注册");
+            if (config.unified() && !text(b, "op", 64).equals("playerHub"))
+                throw new SecurityException("玩家更新日志操作未注册");
             JsonArray args = array(object(b, "data"), "args", 3);
             if (args.size() != 3
                     || !args.get(0).isJsonPrimitive()
@@ -1707,7 +1708,7 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                                 query(e),
                                 actor.player().toString(),
                                 online());
-                if (method.equals("POST")) {
+                if (config.unified() && method.equals("POST")) {
                     rankings.invalidateAll();
                     community.changed();
                 }
