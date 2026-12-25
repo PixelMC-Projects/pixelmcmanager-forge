@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Archive, BookBookmark, BookOpen, BookmarkSimple, CalendarDots, CaretDown, ChartLine, ClockCounterClockwise, Cube, FileText, GearSix, Globe, House, IdentificationCard, Moon, Scroll, ShieldCheck, SlidersHorizontal, Stack, Sun, Trophy, Users } from '@phosphor-icons/react';
+import { Archive, BookBookmark, BookOpen, BookmarkSimple, CalendarDots, CaretDown, ChartLine, ClockCounterClockwise, Cube, FileText, GearSix, Globe, House, IdentificationCard, Moon, Scroll, ShieldCheck, SlidersHorizontal, Snowflake, Stack, Sun, Trophy, Users } from '@phosphor-icons/react';
 import { PlayerAvatar } from './PlayerAvatar';
 import { usePlatform } from './Platform';
 import { PluginSubtitle } from './PluginSubtitle';
@@ -32,6 +32,7 @@ const hubNav = [
   ['hub-history', '旅途回忆录', Archive],
   ['hub-updates', '更新日志', FileText],
   ['hub-rankings', '玩家排行', Trophy],
+  ['hub-newyear', '新岁活动', Snowflake],
   ['hub-settings', 'Hub设置', GearSix],
 ];
 

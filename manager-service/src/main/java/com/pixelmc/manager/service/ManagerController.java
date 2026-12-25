@@ -28,7 +28,13 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
     public final PlatformStore platform;
     public final PlayerHubUpdatesStore updates;
     public final PlayerHubRankingsStore rankings;
+    public final PlayerHubRankingsPlusStore rankingsPlus;
     public final PlayerHubCommunityStore community;
+    public final PlayerHubSettlementStore settlement;
+    public final PlayerHubDuoStore duo;
+    public final PlayerHubNewYearStore newyear;
+    public final PlayerHubLandmarkStore landmarks;
+    public final PlayerHubChronicleStore chronicle;
     public final WhitelistStore whitelist;
     private TitlesPlatformAdapter titlesAdapter;
     private final WenzhouAdmin wenzhou;
@@ -81,9 +87,18 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                         : null;
         updates = new PlayerHubUpdatesStore(store);
         rankings = new PlayerHubRankingsStore(store);
+        rankingsPlus = new PlayerHubRankingsPlusStore(store, rankings);
         community = new PlayerHubCommunityStore(store);
+        settlement = new PlayerHubSettlementStore(store);
+        duo = new PlayerHubDuoStore(store);
+        newyear = new PlayerHubNewYearStore(store);
+        landmarks = new PlayerHubLandmarkStore(store);
+        chronicle = new PlayerHubChronicleStore(store);
         whitelist = new WhitelistStore(store);
-        if (config.unified()) store.rankings(rankings);
+        if (config.unified()) {
+            store.rankings(rankings);
+            store.rankingsPlus(rankingsPlus);
+        }
         try {
             store.migrate();
             platform.migrate();
@@ -407,8 +422,22 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                     }
                     response.addProperty("playerHubApi", config.unified() ? 1 : 0);
                     response.addProperty("communityApi", config.unified() ? 1 : 0);
+                    response.addProperty("settlementApi", config.unified() ? 1 : 0);
+                    response.addProperty("duoApi", config.unified() ? 1 : 0);
+                    response.addProperty("newyearApi", config.unified() ? 1 : 0);
+                    response.addProperty(
+                            "newyearAvailable",
+                            config.unified() && newyear.availableForInstance(instance));
+                    response.addProperty("newyearRevision", newyear.revision());
+                    response.addProperty("landmarksApi", config.unified() ? 1 : 0);
+                    response.addProperty("landmarksRevision", landmarks.revision());
+                    response.addProperty("rankingsPlusApi", config.unified() ? 1 : 0);
+                    response.addProperty("rankingsPlusRevision", rankingsPlus.revision());
+                    response.addProperty("chronicleApi", config.unified() ? 1 : 0);
+                    response.addProperty("chronicleRevision", chronicle.revision());
                     response.addProperty("leaderboardsApi", config.unified() ? 1 : 0);
                     response.addProperty("communityRevision", community.revision());
+                    response.addProperty("duoRevision", duo.revision());
                     response.addProperty("playerHubRevision", updates.revision());
                     response.addProperty("leaderboardsRevision", rankings.revision());
                     response.add("leaderboardsRevisions", rankings.revisions());
@@ -427,6 +456,7 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                     if (response.has("accepted") && response.get("accepted").getAsBoolean()) {
                         int rankingMask = (int) number(response, "rankingsMask", 0, 0, 7);
                         if (rankingMask != 0) rankings.changed(rankingMask);
+                        if (bool(response, "rankingsPlusChanged", false)) rankingsPlus.changed();
                         if (b.has("logins") && !b.getAsJsonArray("logins").isEmpty())
                             community.changed();
                         registerGameModules(instance, object(b, "snapshot"));
@@ -455,6 +485,19 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                         }
                     }
                     response.addProperty("communityRevision", community.revision());
+                    response.addProperty("duoApi", config.unified() ? 1 : 0);
+                    response.addProperty("duoRevision", duo.revision());
+                    response.addProperty("newyearApi", config.unified() ? 1 : 0);
+                    response.addProperty(
+                            "newyearAvailable",
+                            config.unified() && newyear.availableForInstance(instance));
+                    response.addProperty("newyearRevision", newyear.revision());
+                    response.addProperty("landmarksApi", config.unified() ? 1 : 0);
+                    response.addProperty("landmarksRevision", landmarks.revision());
+                    response.addProperty("rankingsPlusApi", config.unified() ? 1 : 0);
+                    response.addProperty("rankingsPlusRevision", rankingsPlus.revision());
+                    response.addProperty("chronicleApi", config.unified() ? 1 : 0);
+                    response.addProperty("chronicleRevision", chronicle.revision());
                     response.addProperty("playerHubRevision", updates.revision());
                     response.addProperty("leaderboardsRevision", rankings.revision());
                     response.add("leaderboardsRevisions", rankings.revisions());
@@ -496,16 +539,35 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                         result.add("result", platformHook(module).apply(payload));
                         json(e, 200, result);
                     } else if (module.equals("playerhub")) {
+                        String playerHubOp = text(b, "op", 64);
                         playerJson(
                                 e,
                                 200,
-                                text(b, "op", 64).equals("community")
-                                        ? communityRpc(instance, b)
-                                        : text(b, "op", 64).equals("rankingsBatch")
-                                                ? rankingsBatchRpc(instance, b)
-                                                : text(b, "op", 64).equals("rankings")
-                                                        ? rankingsRpc(instance, b)
-                                                        : updatesRpc(instance, b));
+                                playerHubOp.equals("duo")
+                                        ? duoRpc(instance, b)
+                                        : playerHubOp.equals("newyear")
+                                                ? newyearRpc(instance, b)
+                                                : playerHubOp.equals("landmarks")
+                                                        ? landmarksRpc(instance, b)
+                                                        : playerHubOp.equals("landmarksServer")
+                                                                ? landmarksServerRpc(instance, b)
+                                                                : playerHubOp.equals("rankingsPlus")
+                                                                        ? rankingsPlusRpc(instance, b)
+                                                                        : playerHubOp.equals("rankingsPlusServer")
+                                                                                ? rankingsPlusServerRpc(instance, b)
+                                                                                : playerHubOp.equals("chronicle")
+                                                                                        ? chronicleRpc(instance, b)
+                                                                                        : playerHubOp.equals("chronicleServer")
+                                                                                                ? chronicleServerRpc(instance, b)
+                                                                                                : playerHubOp.equals("settlement")
+                                                ? settlementRpc(instance, b)
+                                                : playerHubOp.equals("community")
+                                                        ? communityRpc(instance, b)
+                                                        : playerHubOp.equals("rankingsBatch")
+                                                                ? rankingsBatchRpc(instance, b)
+                                                                : playerHubOp.equals("rankings")
+                                                                        ? rankingsRpc(instance, b)
+                                                                        : updatesRpc(instance, b));
                     } else if (module.equals("dailyfortunes") || module.equals("memorialtitles")) {
                         JsonObject response =
                                 module.equals("dailyfortunes")
@@ -534,7 +596,372 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
         out.addProperty("playerHubApi", config.unified() ? 1 : 0);
         out.addProperty("leaderboardsApi", config.unified() ? 1 : 0);
         out.addProperty("communityApi", config.unified() ? 1 : 0);
+        out.addProperty("settlementApi", config.unified() ? 1 : 0);
+        out.addProperty("duoApi", config.unified() ? 1 : 0);
+        out.addProperty("newyearApi", config.unified() ? 1 : 0);
+        out.addProperty("landmarksApi", config.unified() ? 1 : 0);
+        out.addProperty("rankingsPlusApi", config.unified() ? 1 : 0);
+        out.addProperty("chronicleApi", config.unified() ? 1 : 0);
         return out;
+    }
+
+    private JsonObject chronicleRpc(String instance, JsonObject request) {
+        JsonObject response = new JsonObject();
+        try {
+            if (!config.unified()) throw new IllegalStateException("方寸史诗需要统一平台存储");
+            JsonArray args = array(object(request, "data"), "args", 3);
+            if (args.size() != 3 || !args.get(2).isJsonObject())
+                throw new IllegalArgumentException("方寸史诗请求格式无效");
+            UUID player = UUID.fromString(args.get(0).getAsString());
+            Set<UUID> admittedAtRequest = admitted(instance);
+            if (!player.toString().equals(text(request, "playerProof", 36))
+                    || !admittedAtRequest.contains(player)) throw new SecurityException("玩家会话已失效");
+            JsonObject result =
+                    chronicle.player(
+                            instance,
+                            player,
+                            args.get(1).getAsString(),
+                            args.get(2).getAsJsonObject());
+            if (!admitted(instance).contains(player)) throw new SecurityException("玩家会话已失效");
+            response.add("result", result);
+            response.addProperty("chronicleApi", 1);
+            response.addProperty("chronicleRevision", chronicle.revision());
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            response = new JsonObject();
+            response.addProperty("error", Objects.toString(error.getMessage(), "方寸史诗查询未完成"));
+        } catch (Exception unavailable) {
+            Throwable cause = unavailable;
+            while ((cause instanceof ExecutionException || cause instanceof CompletionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            response = new JsonObject();
+            response.addProperty(
+                    "error",
+                    cause instanceof SecurityException
+                                    || cause instanceof IllegalArgumentException
+                                    || cause instanceof IllegalStateException
+                            ? Objects.toString(cause.getMessage(), "方寸史诗查询未完成")
+                            : "方寸史诗暂不可用，请稍后重试");
+        }
+        return response;
+    }
+
+    private JsonObject chronicleServerRpc(String instance, JsonObject request) {
+        JsonObject response = new JsonObject();
+        try {
+            if (!config.unified()) throw new IllegalStateException("方寸史诗需要统一平台存储");
+            JsonArray args = array(object(request, "data"), "args", 2);
+            if (args.size() != 2 || !args.get(1).isJsonObject())
+                throw new IllegalArgumentException("服务端方寸史诗请求格式无效");
+            JsonObject result =
+                    chronicle.server(
+                            instance, args.get(0).getAsString(), args.get(1).getAsJsonObject());
+            response.add("result", result);
+            response.addProperty("chronicleApi", 1);
+            response.addProperty("chronicleRevision", chronicle.revision());
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            response = new JsonObject();
+            response.addProperty("error", Objects.toString(error.getMessage(), "方寸史诗操作未完成"));
+        } catch (Exception unavailable) {
+            Throwable cause = unavailable;
+            while ((cause instanceof ExecutionException || cause instanceof CompletionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            response = new JsonObject();
+            response.addProperty(
+                    "error",
+                    cause instanceof SecurityException
+                                    || cause instanceof IllegalArgumentException
+                                    || cause instanceof IllegalStateException
+                            ? Objects.toString(cause.getMessage(), "方寸史诗操作未完成")
+                            : "方寸史诗服务暂不可用，请稍后重试");
+        }
+        return response;
+    }
+
+    private JsonObject rankingsPlusRpc(String instance, JsonObject request) {
+        JsonObject response = new JsonObject();
+        try {
+            if (!config.unified()) throw new IllegalStateException("六榜排行需要统一平台存储");
+            JsonArray args = array(object(request, "data"), "args", 3);
+            if (args.size() != 3 || !args.get(2).isJsonObject())
+                throw new IllegalArgumentException("六榜请求格式无效");
+            UUID player = UUID.fromString(args.get(0).getAsString());
+            Set<UUID> admittedAtRequest = admitted(instance);
+            if (!player.toString().equals(text(request, "playerProof", 36))
+                    || !admittedAtRequest.contains(player)) throw new SecurityException("玩家会话已失效");
+            JsonObject result =
+                    rankingsPlus.player(
+                            instance,
+                            player,
+                            args.get(1).getAsString(),
+                            args.get(2).getAsJsonObject(),
+                            fortunes);
+            if (!admitted(instance).contains(player)) throw new SecurityException("玩家会话已失效");
+            response.add("result", result);
+            response.addProperty("rankingsPlusApi", 1);
+            response.addProperty("rankingsPlusRevision", rankingsPlus.revision());
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            response = new JsonObject();
+            response.addProperty("error", Objects.toString(error.getMessage(), "六榜查询未完成"));
+        } catch (Exception unavailable) {
+            Throwable cause = unavailable;
+            while ((cause instanceof ExecutionException || cause instanceof CompletionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            response = new JsonObject();
+            response.addProperty(
+                    "error",
+                    cause instanceof SecurityException
+                                    || cause instanceof IllegalArgumentException
+                                    || cause instanceof IllegalStateException
+                            ? Objects.toString(cause.getMessage(), "六榜查询未完成")
+                            : "六榜排行暂不可用，请稍后重试");
+        }
+        return response;
+    }
+
+    private JsonObject rankingsPlusServerRpc(String instance, JsonObject request) {
+        JsonObject response = new JsonObject();
+        try {
+            if (!config.unified()) throw new IllegalStateException("六榜排行需要统一平台存储");
+            JsonArray args = array(object(request, "data"), "args", 2);
+            if (args.size() != 2 || !args.get(1).isJsonObject())
+                throw new IllegalArgumentException("服务端排行上报格式无效");
+            JsonObject result =
+                    rankingsPlus.server(
+                            instance, args.get(0).getAsString(), args.get(1).getAsJsonObject());
+            response.add("result", result);
+            response.addProperty("rankingsPlusApi", 1);
+            response.addProperty("rankingsPlusRevision", rankingsPlus.revision());
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            response = new JsonObject();
+            response.addProperty("error", Objects.toString(error.getMessage(), "排行上报未完成"));
+        } catch (Exception unavailable) {
+            Throwable cause = unavailable;
+            while ((cause instanceof ExecutionException || cause instanceof CompletionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            response = new JsonObject();
+            response.addProperty(
+                    "error",
+                    cause instanceof SecurityException
+                                    || cause instanceof IllegalArgumentException
+                                    || cause instanceof IllegalStateException
+                            ? Objects.toString(cause.getMessage(), "排行上报未完成")
+                            : "排行上报暂不可用，请稍后重试");
+        }
+        return response;
+    }
+
+    private JsonObject landmarksRpc(String instance, JsonObject request) {
+        JsonObject response = new JsonObject();
+        try {
+            if (!config.unified()) throw new IllegalStateException("旅人地标需要统一平台存储");
+            JsonArray args = array(object(request, "data"), "args", 3);
+            if (args.size() != 3 || !args.get(2).isJsonObject())
+                throw new IllegalArgumentException("地标请求格式无效");
+            UUID player = UUID.fromString(args.get(0).getAsString());
+            Set<UUID> admittedAtRequest = admitted(instance);
+            if (!player.toString().equals(text(request, "playerProof", 36))
+                    || !admittedAtRequest.contains(player)) throw new SecurityException("玩家会话已失效");
+            JsonObject result =
+                    landmarks.player(
+                            instance,
+                            player,
+                            args.get(1).getAsString(),
+                            args.get(2).getAsJsonObject());
+            if (!admitted(instance).contains(player)) throw new SecurityException("玩家会话已失效");
+            response.add("result", result);
+            response.addProperty("landmarksApi", 1);
+            response.addProperty("landmarksRevision", landmarks.revision());
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            response = new JsonObject();
+            response.addProperty("error", Objects.toString(error.getMessage(), "地标查询未完成"));
+        } catch (Exception unavailable) {
+            Throwable cause = unavailable;
+            while ((cause instanceof ExecutionException || cause instanceof CompletionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            response = new JsonObject();
+            response.addProperty(
+                    "error",
+                    cause instanceof SecurityException
+                                    || cause instanceof IllegalArgumentException
+                                    || cause instanceof IllegalStateException
+                            ? Objects.toString(cause.getMessage(), "地标查询未完成")
+                            : "地标数据暂不可用，请稍后重试");
+        }
+        return response;
+    }
+
+    private JsonObject landmarksServerRpc(String instance, JsonObject request) {
+        JsonObject response = new JsonObject();
+        try {
+            if (!config.unified()) throw new IllegalStateException("旅人地标需要统一平台存储");
+            JsonArray args = array(object(request, "data"), "args", 2);
+            if (args.size() != 2 || !args.get(1).isJsonObject())
+                throw new IllegalArgumentException("服务端地标请求格式无效");
+            JsonObject result =
+                    landmarks.server(
+                            instance, args.get(0).getAsString(), args.get(1).getAsJsonObject());
+            response.add("result", result);
+            response.addProperty("landmarksApi", 1);
+            response.addProperty("landmarksRevision", landmarks.revision());
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            response = new JsonObject();
+            response.addProperty("error", Objects.toString(error.getMessage(), "地标操作未完成"));
+        } catch (Exception unavailable) {
+            Throwable cause = unavailable;
+            while ((cause instanceof ExecutionException || cause instanceof CompletionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            response = new JsonObject();
+            response.addProperty(
+                    "error",
+                    cause instanceof SecurityException
+                                    || cause instanceof IllegalArgumentException
+                                    || cause instanceof IllegalStateException
+                            ? Objects.toString(cause.getMessage(), "地标操作未完成")
+                            : "地标服务暂不可用，请稍后重试");
+        }
+        return response;
+    }
+
+    private JsonObject newyearRpc(String instance, JsonObject request) {
+        JsonObject response = new JsonObject();
+        try {
+            if (!config.unified()) throw new IllegalStateException("元旦活动需要统一平台存储");
+            JsonArray args = array(object(request, "data"), "args", 3);
+            if (args.size() != 3 || !args.get(2).isJsonObject())
+                throw new IllegalArgumentException("元旦活动请求格式无效");
+            UUID player = UUID.fromString(args.get(0).getAsString());
+            Set<UUID> admittedAtRequest = admitted(instance);
+            if (!player.toString().equals(text(request, "playerProof", 36))
+                    || !admittedAtRequest.contains(player)) throw new SecurityException("玩家会话已失效");
+            JsonObject result =
+                    newyear.player(
+                            instance,
+                            player,
+                            args.get(1).getAsString(),
+                            args.get(2).getAsJsonObject(),
+                            titles,
+                            fortunes,
+                            community);
+            if (!admitted(instance).contains(player)) throw new SecurityException("玩家会话已失效");
+            response.add("result", result);
+            response.addProperty("newyearApi", 1);
+            response.addProperty("newyearAvailable", newyear.availableForInstance(instance));
+            response.addProperty("newyearRevision", newyear.revision());
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            response = new JsonObject();
+            response.addProperty("error", Objects.toString(error.getMessage(), "元旦活动操作未完成"));
+        } catch (Exception unavailable) {
+            Throwable cause = unavailable;
+            while ((cause instanceof ExecutionException || cause instanceof CompletionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            response = new JsonObject();
+            response.addProperty(
+                    "error",
+                    cause instanceof SecurityException
+                                    || cause instanceof IllegalArgumentException
+                                    || cause instanceof IllegalStateException
+                            ? Objects.toString(cause.getMessage(), "元旦活动操作未完成")
+                            : "元旦活动数据暂不可用，请稍后重试");
+        }
+        return response;
+    }
+
+    private JsonObject duoRpc(String instance, JsonObject request) {
+        JsonObject response = new JsonObject();
+        try {
+            if (!config.unified()) throw new IllegalStateException("同行关系需要统一平台存储");
+            JsonObject data = object(request, "data");
+            JsonArray args = array(data, "args", 3);
+            if (args.size() != 3 || !args.get(2).isJsonObject())
+                throw new IllegalArgumentException("同行关系请求格式无效");
+            UUID player = UUID.fromString(args.get(0).getAsString());
+            Set<UUID> admittedAtRequest = admitted(instance);
+            if (!player.toString().equals(text(request, "playerProof", 36))
+                    || !admittedAtRequest.contains(player)) throw new SecurityException("玩家会话已失效");
+            if (!data.has("actorCapable")
+                    || !data.get("actorCapable").isJsonPrimitive()
+                    || !data.getAsJsonPrimitive("actorCapable").isBoolean()
+                    || !data.get("actorCapable").getAsBoolean())
+                throw new SecurityException("当前客户端未启用同行关系能力，请更新手册后重试");
+            Set<UUID> verifiedPeers = new LinkedHashSet<>();
+            if (data.has("capablePeers")) {
+                for (JsonElement raw : array(data, "capablePeers", 2000)) {
+                    if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isString())
+                        throw new IllegalArgumentException("同行关系候选列表格式无效");
+                    UUID peer = UUID.fromString(raw.getAsString());
+                    if (admittedAtRequest.contains(peer)) verifiedPeers.add(peer);
+                }
+            }
+            JsonObject result =
+                    duo.player(
+                            instance,
+                            player,
+                            args.get(1).getAsString(),
+                            args.get(2).getAsJsonObject(),
+                            true,
+                            admittedAtRequest,
+                            verifiedPeers);
+            if (!admitted(instance).contains(player)) throw new SecurityException("玩家会话已失效");
+            response.add("result", result);
+            response.addProperty("duoRevision", duo.revision());
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            response = new JsonObject();
+            response.addProperty("error", Objects.toString(error.getMessage(), "同行关系操作未完成"));
+        } catch (Exception unavailable) {
+            Throwable cause = unavailable;
+            while ((cause instanceof ExecutionException || cause instanceof CompletionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            response = new JsonObject();
+            response.addProperty(
+                    "error",
+                    cause instanceof SecurityException
+                                    || cause instanceof IllegalArgumentException
+                                    || cause instanceof IllegalStateException
+                            ? Objects.toString(cause.getMessage(), "同行关系操作未完成")
+                            : "同行关系数据暂不可用，请稍后重试");
+        }
+        return response;
+    }
+
+    private JsonObject settlementRpc(String instance, JsonObject request) {
+        JsonObject response = new JsonObject();
+        try {
+            if (!config.unified()) throw new IllegalStateException("结章结算需要统一平台存储");
+            JsonArray args = array(object(request, "data"), "args", 3);
+            if (args.size() != 3 || !args.get(2).isJsonObject())
+                throw new IllegalArgumentException("结章结算请求格式无效");
+            UUID player = UUID.fromString(args.get(0).getAsString());
+            Set<UUID> admittedAtRequest = admitted(instance);
+            if (!player.toString().equals(text(request, "playerProof", 36))
+                    || !admittedAtRequest.contains(player)) throw new SecurityException("玩家会话已失效");
+            JsonObject result =
+                    settlement.player(
+                            instance,
+                            player,
+                            args.get(1).getAsString(),
+                            args.get(2).getAsJsonObject(),
+                            titles,
+                            fortunes,
+                            community);
+            if (!admitted(instance).contains(player)) throw new SecurityException("玩家会话已失效");
+            response.add("result", result);
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            response = new JsonObject();
+            response.addProperty("error", Objects.toString(error.getMessage(), "结章结算操作未完成"));
+        } catch (Exception unavailable) {
+            Throwable cause = unavailable;
+            while ((cause instanceof ExecutionException || cause instanceof CompletionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            response = new JsonObject();
+            response.addProperty(
+                    "error",
+                    cause instanceof SecurityException
+                                    || cause instanceof IllegalArgumentException
+                                    || cause instanceof IllegalStateException
+                            ? Objects.toString(cause.getMessage(), "结章结算操作未完成")
+                            : "结章结算数据暂不可用，请稍后重试");
+        }
+        return response;
     }
 
     private static boolean communityFeatureWrite(JsonObject request) {
@@ -738,10 +1165,23 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                 if (!player.toString().equals(text(b, "playerProof", 36))
                         || !admitted(instance).contains(player))
                     throw new SecurityException("只接受已入服玩家本人的称号请求");
-                if (!Set.of("snapshot", "catalogue", "equip", "visibility", "displayPreferences")
-                        .contains(action)) throw new IllegalArgumentException("玩家称号操作未注册");
+                if (!PlayerHubView.ACTIONS.contains(action))
+                    throw new IllegalArgumentException("玩家称号操作未注册");
                 result =
                         titles.playerHub(player, action, args.get(2).getAsJsonObject())
+                                .get(30, TimeUnit.SECONDS);
+            } else if (op.equals("saveTitle")) {
+                // Determine field presence before turning old wire JSON into a Title. Only the
+                // trusted bridge reaches this route. The service still checks admin and revision.
+                if (args.size() != 3) throw new IllegalArgumentException("扩展参数不匹配");
+                var gson = cn.pixelmc.memorialtitles.domain.Model.JSON;
+                var value = args.get(1).getAsJsonObject();
+                result =
+                        titles.saveTitle(
+                                        gson.fromJson(args.get(0), TitleService.Actor.class),
+                                        gson.fromJson(value, Title.class),
+                                        args.get(2).getAsLong(),
+                                        !AdminWebServer.hasSourceLabelField(value))
                                 .get(30, TimeUnit.SECONDS);
             } else if (op.equals("avatarUpload")) {
                 UUID player = UUID.fromString(args.get(0).getAsString());
@@ -757,7 +1197,6 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                                 "notifications",
                                 "acknowledgeNotifications",
                                 "authorize",
-                                "saveTitle",
                                 "grant",
                                 "titleDeletePreview",
                                 "deleteTitle",
@@ -865,6 +1304,20 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                     out, viewer, boot, wenzhouPlayersRevision.get(), wenzhouConfigRevision.get());
         out.addProperty("communityRevision", community.revision());
         out.addProperty("communityApi", config.unified() ? 1 : 0);
+        out.addProperty("settlementApi", config.unified() ? 1 : 0);
+        out.addProperty("duoApi", config.unified() ? 1 : 0);
+        out.addProperty("duoRevision", duo.revision());
+        out.addProperty("newyearApi", config.unified() ? 1 : 0);
+        out.addProperty(
+                "newyearAvailable",
+                config.unified() && !instance.isBlank() && newyear.availableForInstance(instance));
+        out.addProperty("newyearRevision", newyear.revision());
+        out.addProperty("landmarksApi", config.unified() ? 1 : 0);
+        out.addProperty("landmarksRevision", landmarks.revision());
+        out.addProperty("rankingsPlusApi", config.unified() ? 1 : 0);
+        out.addProperty("rankingsPlusRevision", rankingsPlus.revision());
+        out.addProperty("chronicleApi", config.unified() ? 1 : 0);
+        out.addProperty("chronicleRevision", chronicle.revision());
         out.addProperty("playerHubRevision", updates.revision());
         out.addProperty("leaderboardsRevision", rankings.revision());
         out.add("leaderboardsRevisions", rankings.revisions());
@@ -1335,7 +1788,12 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                 deletion.restore(actor, text(b, "recovery", 36), online());
                 updates.changed();
                 community.changed();
+                duo.changed();
+                newyear.changed();
+                landmarks.changed();
+                chronicle.changed();
                 rankings.invalidateAll();
+                rankingsPlus.rebuildStarlampValues();
                 if (titles != null) titles.reconnect().get(15, TimeUnit.SECONDS);
                 json(e, 200, Map.of("ok", true));
                 return true;
@@ -1359,7 +1817,12 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                             online());
             updates.changed();
             community.changed();
+            duo.changed();
+            newyear.changed();
+            landmarks.changed();
+            chronicle.changed();
             rankings.invalidateAll();
+            rankingsPlus.rebuildStarlampValues();
             if (titles != null) titles.reconnect().get(15, TimeUnit.SECONDS);
             json(e, 200, Map.of("ok", true, "recovery", recovery));
             return true;
@@ -1624,6 +2087,143 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
             }
             return true;
         }
+        if (path.startsWith("/api/playerhub/newyear/")) {
+            try {
+                if (!config.unified()) throw new IllegalStateException("元旦活动需要统一平台存储");
+                Map<String, String> q = query(e);
+                JsonObject payload;
+                if (e.getRequestMethod().equals("POST") || e.getRequestMethod().equals("PUT")) {
+                    payload = body(e);
+                } else {
+                    payload = new JsonObject();
+                    if (q.containsKey("page")) payload.addProperty("page", Integer.parseInt(q.get("page")));
+                    if (q.containsKey("pageSize"))
+                        payload.addProperty("pageSize", Integer.parseInt(q.get("pageSize")));
+                    if (q.containsKey("archiveId")) payload.addProperty("archiveId", q.get("archiveId"));
+                    if (q.containsKey("q")) payload.addProperty("q", q.get("q"));
+                    if (q.containsKey("hidden")) payload.addProperty("hidden", q.get("hidden"));
+                }
+                if (payload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                        > 8192) throw new IllegalArgumentException("元旦活动请求过大");
+                playerJson(
+                        e,
+                        200,
+                        newyear.admin(
+                                instance(q),
+                                e.getRequestMethod(),
+                                path.substring("/api/playerhub/newyear".length()),
+                                payload,
+                                actorId.toString(),
+                                titles));
+            } catch (SecurityException denied) {
+                json(e, 403, Map.of("error", Objects.toString(denied.getMessage(), "操作未获授权")));
+            } catch (IllegalArgumentException invalid) {
+                json(e, 400, Map.of("error", Objects.toString(invalid.getMessage(), "参数无效")));
+            } catch (IllegalStateException conflict) {
+                json(e, 409, Map.of("error", Objects.toString(conflict.getMessage(), "内容已更新")));
+            } catch (Exception unavailable) {
+                json(e, 503, Map.of("error", "元旦活动数据暂不可用，请稍后重试"));
+            }
+            return true;
+        }
+        if (path.startsWith("/api/playerhub/landmarks/")) {
+            try {
+                if (!config.unified()) throw new IllegalStateException("旅人地标需要统一平台存储");
+                Map<String, String> q = query(e);
+                JsonObject payload;
+                if (e.getRequestMethod().equals("POST") || e.getRequestMethod().equals("PUT")) {
+                    payload = body(e);
+                } else {
+                    payload = new JsonObject();
+                    if (q.containsKey("page")) payload.addProperty("page", Integer.parseInt(q.get("page")));
+                    if (q.containsKey("pageSize"))
+                        payload.addProperty("pageSize", Integer.parseInt(q.get("pageSize")));
+                    if (q.containsKey("archiveId")) payload.addProperty("archiveId", q.get("archiveId"));
+                }
+                if (payload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                        > 8192) throw new IllegalArgumentException("地标管理请求过大");
+                playerJson(
+                        e,
+                        200,
+                        landmarks.admin(
+                                instance(q),
+                                e.getRequestMethod(),
+                                path.substring("/api/playerhub/landmarks".length()),
+                                payload,
+                                actorId.toString()));
+            } catch (SecurityException denied) {
+                json(e, 403, Map.of("error", Objects.toString(denied.getMessage(), "操作未获授权")));
+            } catch (IllegalArgumentException invalid) {
+                json(e, 400, Map.of("error", Objects.toString(invalid.getMessage(), "参数无效")));
+            } catch (IllegalStateException conflict) {
+                json(e, 409, Map.of("error", Objects.toString(conflict.getMessage(), "内容已更新")));
+            } catch (Exception unavailable) {
+                json(e, 503, Map.of("error", "地标数据暂不可用，请稍后重试"));
+            }
+            return true;
+        }
+        if (path.startsWith("/api/playerhub/chronicle/")) {
+            try {
+                if (!config.unified()) throw new IllegalStateException("方寸史诗需要统一平台存储");
+                Map<String, String> q = query(e);
+                JsonObject payload;
+                if (e.getRequestMethod().equals("POST") || e.getRequestMethod().equals("PUT")) {
+                    payload = body(e);
+                } else {
+                    payload = new JsonObject();
+                    if (q.containsKey("archiveId")) payload.addProperty("archiveId", q.get("archiveId"));
+                }
+                if (payload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                        > 131_072) throw new IllegalArgumentException("方寸史诗管理请求过大");
+                playerJson(
+                        e,
+                        200,
+                        chronicle.admin(
+                                instance(q),
+                                e.getRequestMethod(),
+                                path.substring("/api/playerhub/chronicle".length()),
+                                payload,
+                                actorId.toString()));
+            } catch (SecurityException denied) {
+                json(e, 403, Map.of("error", Objects.toString(denied.getMessage(), "操作未获授权")));
+            } catch (IllegalArgumentException invalid) {
+                json(e, 400, Map.of("error", Objects.toString(invalid.getMessage(), "参数无效")));
+            } catch (IllegalStateException conflict) {
+                json(e, 409, Map.of("error", Objects.toString(conflict.getMessage(), "内容已更新")));
+            } catch (Exception unavailable) {
+                json(e, 503, Map.of("error", "方寸史诗数据暂不可用，请稍后重试"));
+            }
+            return true;
+        }
+        if (path.startsWith("/api/playerhub/settlement/")) {
+            try {
+                if (!config.unified()) throw new IllegalStateException("结章结算需要统一平台存储");
+                Map<String, String> q = query(e);
+                JsonObject payload =
+                        e.getRequestMethod().equals("POST") ? body(e) : new JsonObject();
+                if (payload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                        > 8192) throw new IllegalArgumentException("结章结算请求过大");
+                playerJson(
+                        e,
+                        200,
+                        settlement.admin(
+                                instance(q),
+                                e.getRequestMethod(),
+                                path.substring("/api/playerhub/settlement".length()),
+                                payload,
+                                actorId.toString(),
+                                titles));
+            } catch (SecurityException denied) {
+                json(e, 403, Map.of("error", Objects.toString(denied.getMessage(), "操作未获授权")));
+            } catch (IllegalArgumentException invalid) {
+                json(e, 400, Map.of("error", Objects.toString(invalid.getMessage(), "参数无效")));
+            } catch (IllegalStateException conflict) {
+                json(e, 409, Map.of("error", Objects.toString(conflict.getMessage(), "内容已更新")));
+            } catch (Exception unavailable) {
+                json(e, 503, Map.of("error", "结章结算数据暂不可用，请稍后重试"));
+            }
+            return true;
+        }
         if (path.startsWith("/api/playerhub/community/")) {
             try {
                 if (!config.unified()) throw new IllegalStateException("社区功能需要统一平台存储");
@@ -1770,6 +2370,7 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                 if (config.unified()) {
                     updates.syncPacks();
                     community.changed();
+                    chronicle.changed();
                 }
                 json(e, 200, created);
             }
@@ -1780,6 +2381,7 @@ public final class ManagerController implements PlatformWebServer.Host, AutoClos
                 if (config.unified()) {
                     updates.syncPacks();
                     community.changed();
+                    chronicle.changed();
                 }
                 json(e, 200, Map.of("ok", true));
             }

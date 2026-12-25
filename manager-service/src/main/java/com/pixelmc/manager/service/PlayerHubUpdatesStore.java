@@ -27,7 +27,24 @@ public final class PlayerHubUpdatesStore {
                     "ph_community_profiles",
                     "ph_community_notes",
                     "ph_community_supplements",
-                    "ph_community_collections");
+                    "ph_community_collections",
+                    "ph_settlement_configs",
+                    "ph_settlement_claims",
+                    "ph_duo_pairs",
+                    "ph_duo_invites",
+                    "ph_newyear_configs",
+                    "ph_newyear_claims",
+                    "ph_newyear_wishes",
+                    "ph_newyear_reactions",
+                    "ph_landmark_configs",
+                    "ph_landmarks",
+                    "ph_landmark_comments",
+                    "ph_ranking_starlamp_matches",
+                    "ph_ranking_fish_records",
+                    "ph_chronicle_nodes",
+                    "ph_chronicle_first_clears",
+                    "ph_chronicle_first_clear_members",
+                    "ph_chronicle_completions");
     private final ManagerStore store;
     private final String epoch = UUID.randomUUID().toString();
     private final AtomicLong changes = new AtomicLong();
@@ -137,6 +154,12 @@ public final class PlayerHubUpdatesStore {
             update(c, "INSERT IGNORE INTO ph_settings(id) VALUES(1)");
             new PlayerHubRankingsStore(store).migrate();
             new PlayerHubCommunityStore(store).migrate();
+            new PlayerHubSettlementStore(store).migrate();
+            new PlayerHubDuoStore(store).migrate();
+            new PlayerHubNewYearStore(store).migrate();
+            new PlayerHubLandmarkStore(store).migrate();
+            new PlayerHubRankingsPlusStore(store, new PlayerHubRankingsStore(store)).migrate();
+            new PlayerHubChronicleStore(store).migrate();
         }
     }
 
@@ -144,7 +167,7 @@ public final class PlayerHubUpdatesStore {
         JsonObject out =
                 obj(
                         "version",
-                        4,
+                        10,
                         "name",
                         "PlayerHub",
                         "displayName",
@@ -191,7 +214,23 @@ public final class PlayerHubUpdatesStore {
                     {"ph_community_profiles", "player_uuid"},
                     {"ph_community_notes", "player_uuid"},
                     {"ph_community_supplements", "player_uuid"},
-                    {"ph_community_collections", "player_uuid"}
+                    {"ph_community_collections", "player_uuid"},
+                    {"ph_settlement_claims", "player_uuid"},
+                    {"ph_duo_pairs", "player_uuid"},
+                    {"ph_duo_pairs", "partner_uuid"},
+                    {"ph_duo_invites", "from_uuid"},
+                    {"ph_duo_invites", "to_uuid"},
+                    {"ph_newyear_claims", "player_uuid"},
+                    {"ph_newyear_wishes", "player_uuid"},
+                    {"ph_newyear_reactions", "player_uuid"},
+                    {"ph_newyear_reactions", "wish_owner_uuid"},
+                    {"ph_landmarks", "owner_uuid"},
+                    {"ph_landmark_comments", "owner_uuid"},
+                    {"ph_landmark_comments", "author_uuid"},
+                    {"ph_ranking_starlamp_matches", "winner_uuid"},
+                    {"ph_ranking_fish_records", "player_uuid"},
+                    {"ph_chronicle_first_clear_members", "player_uuid"},
+                    {"ph_chronicle_completions", "player_uuid"}
                 }) rules.add(obj("table", pair[0], "column", pair[1], "contains", false));
         out.add("playerTables", rules);
         return out;
@@ -406,13 +445,19 @@ public final class PlayerHubUpdatesStore {
                         : ",NOT EXISTS(SELECT 1 FROM ph_update_reads r WHERE r.entry_id=e.id AND"
                                 + " r.player_uuid='"
                                 + uuid(player)
-                                + "' AND r.publication>=e.published_at) unread");
+                                + "' AND r.publication>=e.published_at) unread,"
+                                + "EXISTS(SELECT 1 FROM ph_comments mine JOIN ph_replies answer"
+                                + " ON answer.comment_id=mine.id WHERE mine.entry_id=e.id"
+                                + " AND mine.author_uuid='"
+                                + uuid(player)
+                                + "') hasReply");
     }
 
     private static void normalizeSummary(JsonObject entry) {
         entry.addProperty("pinned", truth(entry.get("pinned")));
         entry.addProperty("liked", truth(entry.get("liked")));
         if (entry.has("unread")) entry.addProperty("unread", truth(entry.get("unread")));
+        if (entry.has("hasReply")) entry.addProperty("hasReply", truth(entry.get("hasReply")));
     }
 
     private JsonObject pack(Connection c, String pack) throws Exception {

@@ -77,6 +77,7 @@ public final class PixelMCManager {
                         whitelistGate));
         MinecraftForge.EVENT_BUS.register(bridge);
         MinecraftForge.EVENT_BUS.register(bridge.foodBook());
+        MinecraftForge.EVENT_BUS.register(bridge.starcatcher());
         net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get()
                 .getModEventBus()
                 .addListener(

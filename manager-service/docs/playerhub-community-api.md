@@ -13,7 +13,7 @@ All input objects are strict allowlists. Player writes derive the UUID from the 
 | profileOptions | `{kind, page?}` where kind is titles, fortunes or memories |
 | memories | `{playerId?, page?}` |
 | memory | `{playerId?, archiveId, page?}` |
-| memoryOptions | `{archiveId, page?}` |
+| memoryOptions | `{archiveId, page?, kind?}` |
 | saveProfile | `{patch, expectedRevision}` |
 | saveNote | `{archiveId, text, expectedRevision}` |
 | appendSupplement | `{archiveId, text, operationId}` with UUID operationId |
@@ -62,3 +62,15 @@ The DailyFortunes change is limited to three trusted unified-service read adapte
 ### Shared archive counts for the winter station
 
 The existing game `community.snapshot` response may include `sharedArchiveCounts`. It maps up to 128 admitted peer UUIDs to the count of public archive memberships shared with the viewer in the authenticated instance. Manager derives peers from authenticated game presence, excludes the viewer and inaccessible profiles, and verifies peer presence again before replying. A missing peer entry means the count is unavailable. The response carries no archive IDs or player names. The existing snapshot and community-change hints carry the data without additional requests or schema changes.
+
+
+## 2.8.0 display and picker compatibility
+
+The unified service embeds the DailyFortunes service package. The personal fortune picker sorts archived records by the five recognized grades before applying the 100-record page limit. It orders a grade by descending draw date and puts unknown legacy grades last. The original mixed acquisition feed retains its ordering for recaps and older clients. No action or migration is added.
+
+For a self archive with over 100 acquisitions, the memory response may advertise `candidateKindPages:true`. Only after this hint may the editor request `memoryOptions` with optional `kind:"title"` or `kind:"fortune"`, alongside the same archiveId and page. The response then echoes the kind and pages one column at a time. Titles are newest first, fortunes are grade first and date descending. Player identity and the archive interval remain server-owned. A visitor receives neither the hint nor any private candidates. Omit kind to retain chronological ordering on all editions.
+
+Only the selected archived paper may add its stored public interpretation (up to 1,200 characters). Older records may omit this field. No raw snapshot, delivery state, weight, or token is projected. Choice lists omit the interpretation. Title objects may include category, condition, edition, editionSubtitle and editionSeal alongside sourceLabel. Existing consumers can ignore these presentation fields. No Forge, Fabric or NeoForge loader entry point is changed.
+
+
+A visitor profile may include hasPublicArchives, a boolean for the archive link. It checks for a joined archive within the admitted instance. Neither private options nor other-instance membership is returned. No featured memory is required.

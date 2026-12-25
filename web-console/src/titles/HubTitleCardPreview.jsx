@@ -14,11 +14,12 @@ function Symbol({ name, size = 12, ...props }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{(iconPaths[name] || iconPaths.leaf).map(([tag, attributes], index) => React.createElement(tag, { ...attributes, key:index }))}</svg>;
 }
 export function HubTitleCardPreview({ title }) {
-  const value = { badge:'leaf', rarity:'none', theme:'slate', edition:'none', ...title.presentation };
+  const value = { badge:'leaf', rarity:'none', theme:'slate', edition:'none', sourceLabel:'', ...title.presentation };
   const theme = presets.themes.find(item => item.id === value.theme) || presets.themes.at(-1);
   const rarity = presets.rarities.find(item => item.id === value.rarity) || presets.rarities[0];
   const edition = presets.editions.find(item => item.id === value.edition) || presets.editions[0];
   const limited = edition.id !== 'none';
+  const sourceLabel = (value.sourceLabel || '').trim();
   const host = useRef(null), label = useRef(null), card = useRef(null);
   const [scale, setScale] = useState(1), [fontSize, setFontSize] = useState(20);
   useLayoutEffect(() => {
@@ -45,7 +46,7 @@ export function HubTitleCardPreview({ title }) {
           className={`hub-title-card title-tile selected${limited ? ` is-limited is-edition-${edition.id}` : ''}`}
           ref={card}
           role="img"
-          aria-label={`${textOf(title) || '玩家称号'}，玩家称号卡片预览：已获得、已佩戴、已选中（示例状态）`}
+          aria-label={`${textOf(title) || '玩家称号'}${sourceLabel ? `（${sourceLabel}）` : ''}，玩家称号卡片预览：已获得、已佩戴、已选中（示例状态）`}
           onPointerMove={tilt}
           onPointerLeave={reset}
           style={{'--tile':hex(theme.accent),'--tile-light':hex(theme.light),'--rarity':hex(rarity.color)}}
@@ -55,6 +56,7 @@ export function HubTitleCardPreview({ title }) {
             <span className="tile-copy">
               <span className="tile-category">
                 {title.category || '纪念称号'}
+                {sourceLabel && <em className="tile-source-tag">{sourceLabel}</em>}
                 {limited && <em className="tile-edition-tag">{edition.tag}</em>}
               </span>
               <span className="hub-title-rich" ref={label} title={textOf(title)} style={{fontSize,width:TITLE_WIDTH}}><RichName value={title.name}/></span>

@@ -269,12 +269,24 @@ public final class PlayerHubCommunityStore {
                             JSON.toJsonTree(title.name()),
                             "description",
                             title.description(),
+                            "category",
+                            title.category(),
+                            "condition",
+                            title.acquisition(),
+                            "edition",
+                            title.presentation().edition(),
+                            "editionSubtitle",
+                            title.presentation().editionSubtitle(),
+                            "editionSeal",
+                            title.presentation().editionSeal(),
                             "rarity",
                             title.presentation().rarity(),
                             "style",
                             title.presentation().theme(),
                             "icon",
                             title.presentation().badge(),
+                            "sourceLabel",
+                            title.presentation().sourceLabel(),
                             "obtainedAt",
                             owned.acquiredAt(),
                             "date",
@@ -323,7 +335,9 @@ public final class PlayerHubCommunityStore {
             throws Exception {
         return fortunes == null || selected == null || selected.isEmpty()
                 ? null
-                : fortunes.communityChoice(c, UUID.fromString(player), selected, lock);
+                : lock
+                        ? fortunes.communityChoice(c, UUID.fromString(player), selected, true)
+                        : fortunes.communityDisplayChoice(c, UUID.fromString(player), selected);
     }
 
     private static JsonObject preference(Connection c, String player, FortuneBackend fortunes)
@@ -469,7 +483,11 @@ public final class PlayerHubCommunityStore {
                 switch (kind) {
                     case "titles" ->
                             page(titleChoices(titles, player, 0, Long.MAX_VALUE), page, OPTIONS);
-                    case "fortunes" -> fortunePage(c, fortunes, player, 0, Long.MAX_VALUE, page);
+                    case "fortunes" ->
+                            fortunes == null
+                                    ? fortunePage(c, null, player, 0, Long.MAX_VALUE, page)
+                                    : fortunes.communityDisplayChoices(
+                                            c, UUID.fromString(player), page, OPTIONS);
                     case "memories" -> {
                         JsonObject archive =
                                 memories(c, instance, player, true, page, titles, fortunes);
@@ -640,6 +658,57 @@ public final class PlayerHubCommunityStore {
                 value.get("updatedAt"));
     }
 
+    private JsonObject pickerPage(
+            Connection c,
+            String player,
+            JsonObject archive,
+            TitleService titles,
+            FortuneBackend fortunes,
+            int page,
+            String kind)
+            throws Exception {
+        long from = startAt(archive), through = endAt(archive);
+        JsonObject result =
+                switch (kind) {
+                    case "title" ->
+                            page(titleChoices(titles, player, from, through), page, OPTIONS);
+                    case "fortune" ->
+                            fortunes == null
+                                    ? fortunePage(c, null, player, from, through, page)
+                                    : fortunes.communityArchiveChoices(
+                                            c,
+                                            UUID.fromString(player),
+                                            from,
+                                            through,
+                                            page,
+                                            OPTIONS);
+                    default -> throw new IllegalArgumentException("展示选项类别无效");
+                };
+        JsonArray events = new JsonArray();
+        for (JsonElement value : result.getAsJsonArray("rows")) {
+            JsonObject item = value.getAsJsonObject();
+            String event =
+                    kind.equals("fortune")
+                            ? "fortune:" + text(item, "recordId", 128)
+                            : text(item, "eventId", 128);
+            events.add(
+                    obj(
+                            "eventId",
+                            event,
+                            "kind",
+                            kind,
+                            "obtainedAt",
+                            item.get("obtainedAt"),
+                            "item",
+                            item));
+        }
+        result.add("rows", events);
+        result.addProperty("playerId", player);
+        result.add("archiveId", archive.get("id"));
+        result.addProperty("kind", kind);
+        return stamp(result);
+    }
+
     private JsonObject candidatePage(
             Connection c,
             String player,
@@ -674,23 +743,46 @@ public final class PlayerHubCommunityStore {
             String source = "(" + String.join(" UNION ALL ", sources) + ") acquisitions";
             total = one(c, "SELECT COUNT(*) n FROM " + source, args.toArray()).get("n").getAsLong();
             args.add((long) page * OPTIONS);
-            for (JsonObject row :
+            List<JsonObject> window =
                     rows(
                             c,
                             "SELECT eventId FROM "
                                     + source
                                     + " ORDER BY obtainedAt DESC,eventId LIMIT 100 OFFSET ?",
-                            args.toArray())) {
-                JsonObject event =
-                        resolveEvent(
-                                c,
-                                player,
-                                archive,
-                                text(row, "eventId", 128),
-                                titles,
-                                fortunes,
-                                false);
-                if (event != null) values.add(event);
+                            args.toArray());
+            // Sort the same mixed feed as before, then hydrate once per provider instead of
+            // rebuilding every title projection and re-querying the database for each paper.
+            Map<String, JsonObject> titleItems = new HashMap<>();
+            List<String> recordKeys = new ArrayList<>();
+            for (JsonObject row : window) {
+                String event = text(row, "eventId", 128);
+                if (event.startsWith("fortune:")) recordKeys.add(event.substring(8));
+            }
+            if (recordKeys.size() < window.size()) {
+                for (JsonObject title : titleChoices(titles, player, from, through))
+                    titleItems.put(text(title, "eventId", 128), title);
+            }
+            Map<String, JsonObject> slips =
+                    fortunes == null || recordKeys.isEmpty()
+                            ? Map.of()
+                            : fortunes.communityArchivePage(c, UUID.fromString(player), recordKeys);
+            for (JsonObject row : window) {
+                String event = text(row, "eventId", 128);
+                boolean slip = event.startsWith("fortune:");
+                JsonObject item = slip ? slips.get(event.substring(8)) : titleItems.get(event);
+                if (item == null) continue;
+                long at = item.get("obtainedAt").getAsLong();
+                if (at < from || at > through) continue;
+                values.add(
+                        obj(
+                                "eventId",
+                                event,
+                                "kind",
+                                slip ? "fortune" : "title",
+                                "obtainedAt",
+                                at,
+                                "item",
+                                item));
             }
         }
         return stamp(
@@ -718,11 +810,13 @@ public final class PlayerHubCommunityStore {
             String event,
             TitleService titles,
             FortuneBackend fortunes,
-            boolean lock)
+            boolean lock,
+            boolean detail)
             throws Exception {
         if (event == null) return null;
-        for (JsonObject title : titleChoices(titles, player, startAt(archive), endAt(archive)))
-            if (event.equals(text(title, "eventId", 128))) {
+        if (event.startsWith("title:"))
+            for (JsonObject title : titleChoices(titles, player, startAt(archive), endAt(archive)))
+                if (event.equals(text(title, "eventId", 128))) {
                 if (lock)
                     one(
                             c,
@@ -742,8 +836,11 @@ public final class PlayerHubCommunityStore {
             }
         if (event.startsWith("fortune:") && fortunes != null) {
             JsonObject item =
-                    fortunes.communityChoiceById(
-                            c, UUID.fromString(player), event.substring(8), lock);
+                    detail
+                            ? fortunes.communityDisplayChoice(
+                                    c, UUID.fromString(player), event.substring(8))
+                            : fortunes.communityChoiceById(
+                                    c, UUID.fromString(player), event.substring(8), lock);
             if (item != null
                     && item.get("obtainedAt").getAsLong() >= startAt(archive)
                     && item.get("obtainedAt").getAsLong() <= endAt(archive))
@@ -784,7 +881,8 @@ public final class PlayerHubCommunityStore {
                             nullable(choice, key, 128),
                             titles,
                             fortunes,
-                            false);
+                            false,
+                            true);
             if (item != null) items.add(item);
             else choice.add(key, JsonNull.INSTANCE);
         }
@@ -838,6 +936,8 @@ public final class PlayerHubCommunityStore {
             result.add("candidates", choices.get("rows"));
             result.add("candidatesTotal", choices.get("total"));
             result.add("candidatesHasMore", choices.get("hasMore"));
+            if (self && choices.get("hasMore").getAsBoolean())
+                result.addProperty("candidateKindPages", true);
         }
         return stamp(result);
     }
@@ -1045,7 +1145,8 @@ public final class PlayerHubCommunityStore {
                 for (String[] pair : new String[][] {{"title", title}, {"fortune", fortune}})
                     if (pair[1] != null) {
                         JsonObject event =
-                                resolveEvent(c, player, archive, pair[1], titles, fortunes, true);
+                                resolveEvent(
+                                        c, player, archive, pair[1], titles, fortunes, true, false);
                         if (event == null || !pair[0].equals(text(event, "kind", 16)))
                             throw new IllegalArgumentException("展示条目必须在该整合包期间获得");
                     }
@@ -1148,8 +1249,28 @@ public final class PlayerHubCommunityStore {
                                     }
                                     yield own;
                                 }
-                                case "profile", "saveProfile" ->
-                                        profile(c, instance, target, self, self, titles, fortunes);
+                                case "profile", "saveProfile" -> {
+                                    JsonObject response =
+                                            profile(
+                                                    c, instance, target, self, self, titles,
+                                                    fortunes);
+                                    // Private options never travel to a visitor. Use only the same
+                                    // admitted membership
+                                    // and instance scope that the public memories directory would
+                                    // allow.
+                                    if (!self) {
+                                        boolean available =
+                                                !rows(
+                                                                c,
+                                                                "SELECT 1 AS present FROM pm_archives a JOIN pm_players p ON p.archive_id=a.id WHERE p.uuid=? AND p.join_count>0 AND a.instance_id=? LIMIT 1",
+                                                                target,
+                                                                instance)
+                                                        .isEmpty();
+                                        response.getAsJsonObject("profile")
+                                                .addProperty("hasPublicArchives", available);
+                                    }
+                                    yield response;
+                                }
                                 case "profileOptions" ->
                                         options(
                                                 c,
@@ -1168,18 +1289,30 @@ public final class PlayerHubCommunityStore {
                                                 page(payload),
                                                 titles,
                                                 fortunes);
-                                case "memoryOptions" ->
-                                        candidatePage(
-                                                c,
-                                                target,
-                                                memberArchive(
-                                                        c,
-                                                        instance,
-                                                        target,
-                                                        text(payload, "archiveId", 36)),
-                                                titles,
-                                                fortunes,
-                                                page(payload));
+                                case "memoryOptions" -> {
+                                    var archive =
+                                            memberArchive(
+                                                    c,
+                                                    instance,
+                                                    target,
+                                                    text(payload, "archiveId", 36));
+                                    yield payload.has("kind")
+                                            ? pickerPage(
+                                                    c,
+                                                    target,
+                                                    archive,
+                                                    titles,
+                                                    fortunes,
+                                                    page(payload),
+                                                    text(payload, "kind", 16))
+                                            : candidatePage(
+                                                    c,
+                                                    target,
+                                                    archive,
+                                                    titles,
+                                                    fortunes,
+                                                    page(payload));
+                                }
                                 default ->
                                         memory(
                                                 c,
@@ -1205,7 +1338,7 @@ public final class PlayerHubCommunityStore {
                     case "profileOptions" -> Set.of("kind", "page");
                     case "memories" -> Set.of("playerId", "page");
                     case "memory" -> Set.of("playerId", "archiveId", "page");
-                    case "memoryOptions" -> Set.of("archiveId", "page");
+                    case "memoryOptions" -> Set.of("archiveId", "page", "kind");
                     case "saveProfile" -> Set.of("patch", "expectedRevision");
                     case "saveNote" -> Set.of("archiveId", "text", "expectedRevision");
                     case "appendSupplement" -> Set.of("archiveId", "text", "operationId");
@@ -1228,6 +1361,10 @@ public final class PlayerHubCommunityStore {
             if (fields.contains(key)) requiredUuid(nullable(p, key, 36));
         if (p.has("playerId")) requiredUuid(nullable(p, "playerId", 36));
         if (fields.contains("archiveId")) uuid(text(p, "archiveId", 36));
+        if (action.equals("memoryOptions")
+                && p.has("kind")
+                && !Set.of("title", "fortune").contains(text(p, "kind", 16)))
+            throw new IllegalArgumentException("展示选项类别无效");
         if (p.has("page")) number(p, "page", 0, 0, 100000);
         if (fields.contains("expectedRevision")
                 && (!p.has("expectedRevision") || text(p, "expectedRevision", 160).isEmpty()))

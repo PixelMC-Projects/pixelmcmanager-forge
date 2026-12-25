@@ -1,0 +1,267 @@
+.ny-admin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+  gap: 18px;
+}
+
+.ny-admin-card {
+  background: var(--surface, var(--card));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+}
+
+.ny-admin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ny-admin-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ny-admin-head p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ny-admin-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ny-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle, rgba(127, 127, 127, 0.08));
+}
+
+.ny-badge.is-open {
+  color: #2f9e6f;
+  border-color: rgba(47, 158, 111, 0.35);
+  background: rgba(47, 158, 111, 0.12);
+}
+
+.ny-badge.is-readonly {
+  color: #3a82b5;
+  border-color: rgba(58, 130, 181, 0.35);
+  background: rgba(58, 130, 181, 0.12);
+}
+
+.ny-badge.is-off {
+  color: var(--muted);
+}
+
+.ny-badge.is-hidden {
+  color: #c9564b;
+  border-color: rgba(201, 86, 75, 0.35);
+  background: rgba(201, 86, 75, 0.12);
+}
+
+.ny-form-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+
+.ny-form-grid .ny-field:nth-child(n + 4) { grid-column: span 3; }
+.ny-field {
+  grid-column: span 2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ny-field label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.ny-field input,
+.ny-field select {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--input-bg, var(--bg));
+  color: var(--text, inherit);
+  font-size: 13.5px;
+}
+
+.ny-field-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ny-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.ny-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ny-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ny-filter-bar input,
+.ny-filter-bar select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--input-bg, var(--bg));
+  color: var(--text, inherit);
+  font-size: 13px;
+}
+
+.ny-filter-bar input {
+  min-width: 210px;
+  flex: 1 1 210px;
+}
+
+.ny-wish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ny-wish-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 13px 15px;
+  background: var(--surface-subtle, rgba(127, 127, 127, 0.04));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ny-wish-item.is-hidden {
+  border-style: dashed;
+  opacity: 0.86;
+}
+
+.ny-wish-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ny-wish-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.ny-wish-meta strong {
+  color: var(--text, inherit);
+  font-size: 13.5px;
+}
+
+.ny-wish-content {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ny-wish-audit {
+  font-size: 12px;
+  color: #c9564b;
+}
+
+.ny-wish-moderate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ny-wish-moderate input {
+  flex: 1 1 180px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--input-bg, var(--bg));
+  color: var(--text, inherit);
+  font-size: 12.5px;
+}
+
+.ny-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+@container (max-width: 860px) {
+  .ny-form-grid .ny-field { grid-column: span 3; }
+  .ny-form-grid .ny-field:nth-child(3) { grid-column: 1 / -1; }
+}
+@container (max-width: 585px) {
+  .ny-admin-card { padding: 16px; }
+  .ny-form-grid { display: flex; flex-direction: column; }
+  .ny-filter-bar input, .ny-wish-moderate input { min-width: 0; width: 100%; }
+  .ny-pager { flex-wrap: wrap; }
+}
+
+.ny-error-banner {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 86, 75, 0.35);
+  background: rgba(201, 86, 75, 0.1);
+  color: #d66a5f;
+  font-size: 13px;
+}

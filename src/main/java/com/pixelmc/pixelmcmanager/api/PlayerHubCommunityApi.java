@@ -63,7 +63,7 @@ public final class PlayerHubCommunityApi {
                     case "profileOptions" -> Set.of("kind", "page");
                     case "memories" -> Set.of("playerId", "page");
                     case "memory" -> Set.of("playerId", "archiveId", "page");
-                    case "memoryOptions" -> Set.of("archiveId", "page");
+                    case "memoryOptions" -> Set.of("archiveId", "page", "kind");
                     case "saveProfile" -> Set.of("patch", "expectedRevision");
                     case "saveNote" -> Set.of("archiveId", "text", "expectedRevision");
                     case "appendSupplement" -> Set.of("archiveId", "text", "operationId");
@@ -93,6 +93,10 @@ public final class PlayerHubCommunityApi {
             if (page < 0 || page > 100000) throw new IllegalArgumentException();
         }
         if (fields.contains("text")) string(p, "text", action.equals("saveNote") ? 1200 : 600);
+        if (action.equals("memoryOptions")
+                && p.has("kind")
+                && !Set.of("title", "fortune").contains(string(p, "kind", 16)))
+            throw new IllegalArgumentException();
         if (action.equals("profileOptions")
                 && !Set.of("titles", "fortunes", "memories").contains(string(p, "kind", 16)))
             throw new IllegalArgumentException();

@@ -1,14 +1,21 @@
 package com.pixelmc.manager.service;
 
 import com.google.gson.*;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 import com.sun.net.httpserver.HttpExchange;
 
 import java.io.IOException;
+import java.io.StringReader;
+import java.math.BigDecimal;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.*;
@@ -19,6 +26,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -34,6 +42,11 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
             DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
     private static final int MAX_BODY_BYTES = 32 * 1024;
     private static final int MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
+    private static final int MAX_JSON_DEPTH = 24;
+    private static final Pattern UNSIGNED_INT_PATTERN = Pattern.compile("^(?:0|[1-9][0-9]*)$");
+    private static final Pattern TOKEN_PATTERN =
+            Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$");
+    private static final Pattern SHA256_PATTERN = Pattern.compile("^[0-9a-f]{64}$");
 
     public static final class GatewayConfig {
         public boolean enabled;
@@ -60,9 +73,13 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
             if (!path.isAbsolute() || Files.size(path) > 65536) {
                 throw new IllegalArgumentException("Invalid gateway config path");
             }
-            GatewayConfig c =
-                    JSON.fromJson(
-                            Files.readString(path, StandardCharsets.UTF_8), GatewayConfig.class);
+            JsonObject rawObj = strictParseObject(Files.readAllBytes(path));
+            validateOptionalIntField(rawObj, "urlLifetimeSeconds");
+            validateOptionalIntField(rawObj, "activeRefreshSeconds");
+            validateOptionalIntField(rawObj, "rateLimitPerMinutePerIp");
+            validateOptionalIntField(rawObj, "dailySignBudget");
+            validateOptionalIntField(rawObj, "maxPathsPerRequest");
+            GatewayConfig c = JSON.fromJson(rawObj, GatewayConfig.class);
             if (c == null || !c.enabled) {
                 throw new IllegalArgumentException("Prelaunch gateway disabled");
             }
@@ -73,12 +90,17 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
                     || !Path.of(c.trustStore).isAbsolute()
                     || blank(c.activeReleaseFile)
                     || !Path.of(c.activeReleaseFile).isAbsolute()
+                    || (!blank(c.previewActiveReleaseFile)
+                            && !Path.of(c.previewActiveReleaseFile).isAbsolute())
                     || blank(c.killSwitchFile)
                     || !Path.of(c.killSwitchFile).isAbsolute()) {
                 throw new IllegalArgumentException("Incomplete prelaunch gateway configuration");
             }
             if (c.urlLifetimeSeconds < 60 || c.urlLifetimeSeconds > 300) {
                 throw new IllegalArgumentException("urlLifetimeSeconds must be 60..300");
+            }
+            if (c.activeRefreshSeconds < 0) {
+                throw new IllegalArgumentException("Invalid activeRefreshSeconds");
             }
             if (c.rateLimitPerMinutePerIp < 1 || c.rateLimitPerMinutePerIp > 600) {
                 throw new IllegalArgumentException("Invalid rateLimitPerMinutePerIp");
@@ -92,6 +114,16 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
             return c;
         }
 
+        private static void validateOptionalIntField(JsonObject obj, String key) {
+            if (obj.has(key) && !obj.get(key).isJsonNull()) {
+                long v = reqNonNegativeLong(obj, key);
+                if (v > Integer.MAX_VALUE) {
+                    throw new IllegalArgumentException(
+                            "Numeric field out of integer range: " + key);
+                }
+            }
+        }
+
         private static boolean blank(String s) {
             return s == null || s.isBlank();
         }
@@ -103,13 +135,19 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
             PublicKey serverIdentityKey,
             URI manifestBaseUrl,
             Set<String> allowedHosts,
-            long minimumSequence) {}
+            long minimumSequence,
+            long previewMinimumSequence) {
+        long minimumSequence(String channel) {
+            return "preview".equals(channel) ? previewMinimumSequence : minimumSequence;
+        }
+    }
 
     private record ReleasePin(
             String channel,
             String packId,
             String releaseId,
             long sequence,
+            long compatibilityEpoch,
             URI manifestUrl,
             String manifestSha256) {}
 
@@ -118,28 +156,29 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
             String packId,
             String releaseId,
             long sequence,
+            long compatibilityEpoch,
             String payloadDigest,
             URI manifestUrl,
             Map<String, URI> files) {}
 
     private static final class ChannelSlot {
         final String channel;
-        final Path pinPath;
+        final ReleasePin pin;
         volatile VerifiedRelease active;
         volatile long lastVerifiedSec;
         long highestSequence;
         String highestRelease;
 
-        ChannelSlot(String channel, Path pinPath) {
+        ChannelSlot(String channel, ReleasePin pin) {
             this.channel = channel;
-            this.pinPath = pinPath;
+            this.pin = pin;
         }
 
-        boolean available(int refreshSeconds) {
+        boolean available(int refreshSeconds, long nowEpochSec) {
             return active != null
                     && (refreshSeconds <= 0
-                            || Instant.now().getEpochSecond() - lastVerifiedSec
-                                    <= refreshSeconds * 2L);
+                            || (nowEpochSec >= lastVerifiedSec
+                                    && nowEpochSec - lastVerifiedSec <= refreshSeconds * 2L));
         }
     }
 
@@ -242,16 +281,38 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
                         accessKeySecret,
                         securityToken,
                         config.allowLocalTestEndpoint);
-        this.stable = new ChannelSlot("stable", Path.of(config.activeReleaseFile));
-        this.preview =
-                config.previewActiveReleaseFile != null
-                                && !config.previewActiveReleaseFile.isBlank()
-                        ? new ChannelSlot("preview", Path.of(config.previewActiveReleaseFile))
-                        : null;
+        if (config.previewActiveReleaseFile != null
+                && !config.previewActiveReleaseFile.isBlank()
+                && !Path.of(config.previewActiveReleaseFile).isAbsolute()) {
+            throw new IllegalArgumentException("previewActiveReleaseFile must be absolute");
+        }
+        if (config.activeRefreshSeconds < 0) {
+            throw new IllegalArgumentException("Invalid activeRefreshSeconds");
+        }
+        // Lock disk release pins once at startup; runtime refreshes only re-verify the same pins.
+        this.stable =
+                new ChannelSlot("stable", loadPin(Path.of(config.activeReleaseFile), "stable"));
+        ChannelSlot loadedPreview = null;
+        if (config.previewActiveReleaseFile != null && !config.previewActiveReleaseFile.isBlank()) {
+            try {
+                loadedPreview =
+                        new ChannelSlot(
+                                "preview",
+                                loadPin(Path.of(config.previewActiveReleaseFile), "preview"));
+            } catch (Exception e) {
+                System.err.println(
+                        "[PixelMC] ModpackPrelaunchGateway preview pin unavailable at startup ("
+                                + e.getClass().getSimpleName()
+                                + ": "
+                                + e.getMessage()
+                                + "); falling back to stable");
+            }
+        }
+        this.preview = loadedPreview;
         if (Files.exists(Path.of(config.killSwitchFile))) {
             throw new SecurityException("Kill switch is active");
         }
-        refreshAll();
+        refreshAtStartup();
         this.scheduler =
                 Executors.newSingleThreadScheduledExecutor(
                         r -> {
@@ -287,7 +348,9 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
             return;
         }
         checkKillSwitch();
-        if (disabled.get() || !stable.available(config.activeRefreshSeconds)) {
+        if (disabled.get()
+                || !stable.available(
+                        config.activeRefreshSeconds, clock.instant().getEpochSecond())) {
             respond(exchange, 503, Map.of("error", "整合包预启动同步当前暂不可用"));
             return;
         }
@@ -303,15 +366,13 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
         }
         JsonObject req;
         try {
-            JsonElement el = JsonParser.parseString(new String(raw, StandardCharsets.UTF_8));
-            if (!el.isJsonObject()) throw new IllegalArgumentException("需要 JSON 对象");
-            req = el.getAsJsonObject();
+            req = strictParseObject(raw);
         } catch (Exception badJson) {
             respond(exchange, 400, Map.of("error", "请求格式无效"));
             return;
         }
         try {
-            if (reqLong(req, "schema") != 1) {
+            if (reqPositiveLong(req, "schema") != 1) {
                 respond(exchange, 400, Map.of("error", "不支持的协议版本"));
                 return;
             }
@@ -322,9 +383,7 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
             }
             String action = reqString(req, "action");
             String requestedChannel =
-                    req.has("channel") && req.get("channel").isJsonPrimitive()
-                            ? req.get("channel").getAsString()
-                            : "stable";
+                    req.has("channel") ? parseChannel(reqString(req, "channel")) : "stable";
             VerifiedRelease release = resolveRelease(requestedChannel);
             if ("check".equals(action)) {
                 handleCheck(exchange, req, release);
@@ -346,18 +405,12 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
 
     private void handleCheck(HttpExchange exchange, JsonObject req, VerifiedRelease release)
             throws Exception {
-        String installedDigest =
-                req.has("installedDigest") && req.get("installedDigest").isJsonPrimitive()
-                        ? req.get("installedDigest").getAsString()
-                        : "";
-        long installedSeq =
-                req.has("installedSequence") && req.get("installedSequence").isJsonPrimitive()
-                        ? req.get("installedSequence").getAsLong()
-                        : 0L;
+        String installedDigest = optStringAllowEmpty(req, "installedDigest");
+        long installedSeq = optNonNegativeLong(req, "installedSequence");
         String installedChannel =
-                req.has("installedChannel") && req.get("installedChannel").isJsonPrimitive()
-                        ? req.get("installedChannel").getAsString()
-                        : release.channel();
+                req.has("installedChannel")
+                        ? parseChannel(reqString(req, "installedChannel"))
+                        : "stable";
         boolean upToDate =
                 !installedDigest.isBlank()
                         && installedDigest.equals(release.payloadDigest())
@@ -373,6 +426,7 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
         payload.addProperty("upToDate", upToDate);
         payload.addProperty("releaseId", release.releaseId());
         payload.addProperty("sequence", release.sequence());
+        payload.addProperty("compatibilityEpoch", release.compatibilityEpoch());
         payload.addProperty("payloadDigest", release.payloadDigest());
         payload.addProperty("issuedAt", now.getEpochSecond());
         if (!upToDate) {
@@ -388,7 +442,7 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
 
     private void handleSignFiles(HttpExchange exchange, JsonObject req, VerifiedRelease release)
             throws Exception {
-        String releaseId = reqString(req, "releaseId");
+        String releaseId = reqToken(req, "releaseId");
         if (!release.releaseId().equals(releaseId)) {
             respond(exchange, 409, Map.of("error", "发布版本已变化，请重新检查更新"));
             return;
@@ -431,24 +485,40 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
         payload.addProperty("channel", release.channel());
         payload.addProperty("releaseId", release.releaseId());
         payload.addProperty("sequence", release.sequence());
+        payload.addProperty("compatibilityEpoch", release.compatibilityEpoch());
         payload.addProperty("expiresAt", expiry.getEpochSecond());
         payload.addProperty("issuedAt", now.getEpochSecond());
         payload.add("files", filesObj);
         respondRaw(exchange, 200, signEnvelope(payload));
     }
 
+    private static boolean isPreviewCompatible(
+            VerifiedRelease stableRelease, VerifiedRelease previewRelease) {
+        return stableRelease != null
+                && previewRelease != null
+                && previewRelease.compatibilityEpoch() == stableRelease.compatibilityEpoch();
+    }
+
     private VerifiedRelease resolveRelease(String requestedChannel) {
         checkKillSwitch();
         if (disabled.get()) throw new SecurityException("同步服务已暂停");
-        if ("preview".equals(requestedChannel)
-                && preview != null
-                && preview.available(config.activeRefreshSeconds)) {
-            return preview.active;
-        }
-        if (!stable.available(config.activeRefreshSeconds)) {
+        long nowSec = clock.instant().getEpochSecond();
+        if (!stable.available(config.activeRefreshSeconds, nowSec)) {
             throw new SecurityException("正式版清单暂不可用");
         }
-        return stable.active;
+        VerifiedRelease stableActive = stable.active;
+        if (stableActive == null) {
+            throw new SecurityException("正式版清单暂不可用");
+        }
+        if ("preview".equals(requestedChannel)
+                && preview != null
+                && preview.available(config.activeRefreshSeconds, nowSec)) {
+            VerifiedRelease previewActive = preview.active;
+            if (isPreviewCompatible(stableActive, previewActive)) {
+                return previewActive;
+            }
+        }
+        return stableActive;
     }
 
     private synchronized boolean allowIpRate(String ip) {
@@ -488,10 +558,38 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
         }
     }
 
-    private void refreshSafely() {
+    void refreshSafely() {
+        checkKillSwitch();
+        if (disabled.get()) return;
         try {
-            refreshAll();
+            refreshSlot(stable);
         } catch (Exception ignored) {
+        }
+        if (preview != null) {
+            try {
+                refreshSlot(preview);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void refreshAtStartup() throws Exception {
+        checkKillSwitch();
+        if (disabled.get()) return;
+        refreshSlot(stable);
+        if (preview != null) {
+            try {
+                refreshSlot(preview);
+            } catch (Exception e) {
+                preview.active = null;
+                System.err.println(
+                        "[PixelMC] ModpackPrelaunchGateway preview manifest unavailable at startup"
+                            + " ("
+                                + e.getClass().getSimpleName()
+                                + ": "
+                                + e.getMessage()
+                                + "); preview slot disabled");
+            }
         }
     }
 
@@ -503,7 +601,7 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
     }
 
     private void refreshSlot(ChannelSlot slot) throws Exception {
-        ReleasePin pin = loadPin(slot.pinPath, slot.channel);
+        ReleasePin pin = slot.pin;
         Instant now = clock.instant();
         URI signedManifestUrl = signer.sign(pin.manifestUrl(), now, now.plusSeconds(120));
         HttpRequest req =
@@ -516,63 +614,83 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
         if (resp.statusCode() != 200 || resp.body().length > MAX_MANIFEST_BYTES) {
             throw new IOException("Failed to fetch pinned manifest: HTTP " + resp.statusCode());
         }
-        String actualSha = sha256Hex(resp.body());
-        if (!actualSha.equals(pin.manifestSha256())) {
-            throw new SecurityException("Pinned manifest SHA-256 mismatch");
-        }
-        VerifiedRelease verified = verifyManifest(resp.body(), pin);
-        synchronized (slot) {
-            if (slot.highestSequence > 0 && verified.sequence() < slot.highestSequence) {
-                throw new SecurityException("Manifest sequence rollback rejected");
+        try {
+            String actualSha = sha256Hex(resp.body());
+            if (!actualSha.equals(pin.manifestSha256())) {
+                throw new SecurityException("Pinned manifest SHA-256 mismatch");
             }
-            slot.highestSequence = verified.sequence();
-            slot.highestRelease = verified.releaseId();
-            slot.active = verified;
-            slot.lastVerifiedSec = clock.instant().getEpochSecond();
+            VerifiedRelease verified = verifyManifest(resp.body(), pin);
+            synchronized (slot) {
+                if (slot.highestSequence > 0 && verified.sequence() < slot.highestSequence) {
+                    throw new SecurityException("Manifest sequence rollback rejected");
+                }
+                slot.highestSequence = verified.sequence();
+                slot.highestRelease = verified.releaseId();
+                slot.active = verified;
+                slot.lastVerifiedSec = clock.instant().getEpochSecond();
+            }
+        } catch (SecurityException | IllegalArgumentException ex) {
+            slot.active = null;
+            throw ex;
         }
     }
 
     private VerifiedRelease verifyManifest(byte[] envelopeBytes, ReleasePin pin) throws Exception {
-        JsonObject env =
-                JsonParser.parseString(new String(envelopeBytes, StandardCharsets.UTF_8))
-                        .getAsJsonObject();
-        if (reqLong(env, "schema") != 1) throw new SecurityException("Invalid manifest schema");
+        JsonObject env = strictParseObject(envelopeBytes);
+        if (reqPositiveLong(env, "schema") != 1) {
+            throw new SecurityException("Invalid manifest schema");
+        }
         byte[] payloadBytes = Base64.getDecoder().decode(reqString(env, "payload"));
         byte[] sigBytes = Base64.getDecoder().decode(reqString(env, "signature"));
+        if (sigBytes.length != 64) {
+            throw new SecurityException("Manifest publisher signature length invalid");
+        }
         Signature sig = Signature.getInstance("Ed25519");
         sig.initVerify(trust.publisherKey());
         sig.update(payloadBytes);
         if (!sig.verify(sigBytes)) {
             throw new SecurityException("Manifest publisher signature invalid");
         }
-        JsonObject payload =
-                JsonParser.parseString(new String(payloadBytes, StandardCharsets.UTF_8))
-                        .getAsJsonObject();
+        JsonObject payload = strictParseObject(payloadBytes);
+        if (reqPositiveLong(payload, "schema") != 1) {
+            throw new SecurityException("Invalid manifest payload schema");
+        }
         String packId = reqString(payload, "packId");
-        String releaseId = reqString(payload, "releaseId");
-        long seq = reqLong(payload, "sequence");
+        String releaseId = reqToken(payload, "releaseId");
+        long seq = reqPositiveLong(payload, "sequence");
         String channel =
-                payload.has("channel") && payload.get("channel").isJsonPrimitive()
-                        ? payload.get("channel").getAsString()
-                        : "stable";
+                payload.has("channel") ? parseChannel(reqString(payload, "channel")) : "stable";
+        long compatibilityEpoch = optNonNegativeLong(payload, "compatibilityEpoch");
         if (!trust.packId().equals(packId)
                 || !pin.releaseId().equals(releaseId)
                 || pin.sequence() != seq
                 || !pin.channel().equals(channel)
-                || seq < trust.minimumSequence()) {
+                || pin.compatibilityEpoch() != compatibilityEpoch
+                || seq < trust.minimumSequence(channel)) {
             throw new SecurityException("Manifest metadata does not match pinned release");
         }
         Map<String, URI> files = new LinkedHashMap<>();
+        if (!payload.has("files") || !payload.get("files").isJsonArray()) {
+            throw new SecurityException("Manifest files array missing");
+        }
         JsonArray arr = payload.getAsJsonArray("files");
-        if (arr == null || arr.isEmpty()) {
+        if (arr.isEmpty()) {
             throw new SecurityException("Manifest files array empty");
         }
         for (JsonElement el : arr) {
+            if (!el.isJsonObject()) {
+                throw new SecurityException("Manifest file entry invalid");
+            }
             JsonObject f = el.getAsJsonObject();
             String path = reqString(f, "path");
+            if (files.containsKey(path)) {
+                throw new SecurityException("Duplicate manifest file path: " + path);
+            }
             URI url = URI.create(reqString(f, "url"));
             if (!config.allowLocalTestEndpoint
-                    && !trust.allowedHosts().contains(url.getHost().toLowerCase(Locale.ROOT))) {
+                    && (url.getHost() == null
+                            || !trust.allowedHosts()
+                                    .contains(url.getHost().toLowerCase(Locale.ROOT)))) {
                 throw new SecurityException("Untrusted file host: " + url.getHost());
             }
             files.put(path, url);
@@ -582,59 +700,107 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
                 packId,
                 releaseId,
                 seq,
+                compatibilityEpoch,
                 sha256Hex(payloadBytes),
                 pin.manifestUrl(),
                 Collections.unmodifiableMap(files));
     }
 
     private ReleasePin loadPin(Path pinPath, String expectedChannel) throws IOException {
-        JsonObject obj =
-                JsonParser.parseString(Files.readString(pinPath, StandardCharsets.UTF_8))
-                        .getAsJsonObject();
-        if (reqLong(obj, "schema") != 1) throw new IllegalArgumentException("Invalid pin schema");
+        JsonObject obj = strictParseObject(Files.readAllBytes(pinPath));
+        if (reqPositiveLong(obj, "schema") != 1) {
+            throw new IllegalArgumentException("Invalid pin schema");
+        }
         String packId = reqString(obj, "packId");
         if (!config.packId.equals(packId)) {
             throw new SecurityException("Pin packId mismatch");
         }
-        String channel =
-                obj.has("channel") && obj.get("channel").isJsonPrimitive()
-                        ? obj.get("channel").getAsString()
-                        : "stable";
+        String channel = obj.has("channel") ? parseChannel(reqString(obj, "channel")) : "stable";
         if (!expectedChannel.equals(channel)) {
             throw new SecurityException("Pin channel mismatch");
+        }
+        String releaseId = reqToken(obj, "releaseId");
+        long sequence = reqPositiveLong(obj, "sequence");
+        if (sequence < trust.minimumSequence(channel)) {
+            throw new SecurityException("Pin sequence below trusted minimum");
+        }
+        long compatibilityEpoch = optNonNegativeLong(obj, "compatibilityEpoch");
+        URI manifestUrl = URI.create(reqString(obj, "manifestUrl"));
+        validatePinManifestUrl(manifestUrl, releaseId);
+        String manifestSha256 = reqString(obj, "manifestSha256").toLowerCase(Locale.ROOT);
+        if (!SHA256_PATTERN.matcher(manifestSha256).matches()) {
+            throw new IllegalArgumentException("Invalid pin manifestSha256");
         }
         return new ReleasePin(
                 channel,
                 packId,
-                reqString(obj, "releaseId"),
-                reqLong(obj, "sequence"),
-                URI.create(reqString(obj, "manifestUrl")),
-                reqString(obj, "manifestSha256").toLowerCase(Locale.ROOT));
+                releaseId,
+                sequence,
+                compatibilityEpoch,
+                manifestUrl,
+                manifestSha256);
+    }
+
+    private void validatePinManifestUrl(URI manifestUrl, String releaseId) {
+        if (!"https".equals(manifestUrl.getScheme())
+                || manifestUrl.getRawQuery() != null
+                || manifestUrl.getFragment() != null
+                || manifestUrl.getUserInfo() != null
+                || manifestUrl.getHost() == null
+                || manifestUrl.getRawPath() == null
+                || !manifestUrl.normalize().equals(manifestUrl)) {
+            throw new SecurityException("Invalid pin manifestUrl");
+        }
+        if (config.allowLocalTestEndpoint) {
+            if (!manifestUrl.getRawPath().endsWith("/releases/" + releaseId + "/manifest.json")) {
+                throw new SecurityException("Pin manifestUrl path does not match releaseId");
+            }
+            return;
+        }
+        URI expected = trust.manifestBaseUrl().resolve("releases/" + releaseId + "/manifest.json");
+        if (!manifestUrl.equals(expected)
+                || !trust.allowedHosts().contains(manifestUrl.getHost().toLowerCase(Locale.ROOT))) {
+            throw new SecurityException("Pin manifestUrl does not match trusted base");
+        }
     }
 
     private static TrustInfo loadTrust(Path trustPath, String packId) throws Exception {
-        JsonObject root =
-                JsonParser.parseString(Files.readString(trustPath, StandardCharsets.UTF_8))
-                        .getAsJsonObject();
-        if (reqLong(root, "schema") != 1) {
+        JsonObject root = strictParseObject(Files.readAllBytes(trustPath));
+        if (reqPositiveLong(root, "schema") != 1) {
             throw new IllegalArgumentException("Unsupported trust schema");
         }
+        if (!root.has("packs") || !root.get("packs").isJsonArray()) {
+            throw new IllegalArgumentException("Missing trust packs array");
+        }
         for (JsonElement el : root.getAsJsonArray("packs")) {
+            if (!el.isJsonObject()) continue;
             JsonObject p = el.getAsJsonObject();
             if (!packId.equals(reqString(p, "packId"))) continue;
             PublicKey pub = parsePublicKey(reqString(p, "publicKey"));
             PublicKey srv = parsePublicKey(reqString(p, "serverIdentityPublicKey"));
             Set<String> hosts = new HashSet<>();
+            if (!p.has("allowedHosts") || !p.get("allowedHosts").isJsonArray()) {
+                throw new IllegalArgumentException("Missing allowedHosts in trust store");
+            }
             for (JsonElement h : p.getAsJsonArray("allowedHosts")) {
+                if (!h.isJsonPrimitive() || !h.getAsJsonPrimitive().isString()) {
+                    throw new IllegalArgumentException("Invalid allowedHost entry");
+                }
                 hosts.add(h.getAsString().toLowerCase(Locale.ROOT));
             }
+            long minimumSequence = reqPositiveLong(p, "minimumSequence");
+            long previewMinimumSequence =
+                    p.has("previewMinimumSequence")
+                            ? reqPositiveLong(p, "previewMinimumSequence")
+                            : minimumSequence;
             return new TrustInfo(
                     packId,
                     pub,
                     srv,
                     URI.create(reqString(p, "manifestUrl")),
                     Set.copyOf(hosts),
-                    reqLong(p, "minimumSequence"));
+                    minimumSequence,
+                    previewMinimumSequence);
         }
         throw new IllegalArgumentException("Pack not found in trust store: " + packId);
     }
@@ -684,6 +850,32 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
         return addr == null ? "unknown" : addr.getHostAddress();
     }
 
+    private static String parseChannel(String raw) {
+        if ("stable".equals(raw) || "preview".equals(raw)) {
+            return raw;
+        }
+        throw new IllegalArgumentException("不支持的通道: " + raw);
+    }
+
+    private static String reqToken(JsonObject obj, String key) {
+        String value = reqString(obj, key);
+        if (!TOKEN_PATTERN.matcher(value).matches()) {
+            throw new IllegalArgumentException("Invalid token field: " + key);
+        }
+        return value;
+    }
+
+    private static String optStringAllowEmpty(JsonObject obj, String key) {
+        if (!obj.has(key)) {
+            return "";
+        }
+        JsonElement el = obj.get(key);
+        if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("Invalid string field: " + key);
+        }
+        return el.getAsString();
+    }
+
     private static String reqString(JsonObject obj, String key) {
         if (!obj.has(key)
                 || !obj.get(key).isJsonPrimitive()
@@ -695,13 +887,142 @@ public final class ModpackPrelaunchGateway implements AutoCloseable {
         return v;
     }
 
-    private static long reqLong(JsonObject obj, String key) {
+    private static long reqNonNegativeLong(JsonObject obj, String key) {
         if (!obj.has(key)
                 || !obj.get(key).isJsonPrimitive()
                 || !obj.get(key).getAsJsonPrimitive().isNumber()) {
             throw new IllegalArgumentException("Missing numeric field: " + key);
         }
-        return obj.get(key).getAsLong();
+        String raw = obj.get(key).getAsString();
+        if (!UNSIGNED_INT_PATTERN.matcher(raw).matches()) {
+            throw new IllegalArgumentException("Expected non-negative integer field: " + key);
+        }
+        try {
+            return Long.parseLong(raw);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("Numeric field out of 64-bit integer range: " + key);
+        }
+    }
+
+    private static long reqPositiveLong(JsonObject obj, String key) {
+        long v = reqNonNegativeLong(obj, key);
+        if (v < 1L) {
+            throw new IllegalArgumentException("Expected positive integer field: " + key);
+        }
+        return v;
+    }
+
+    private static long optNonNegativeLong(JsonObject obj, String key) {
+        if (!obj.has(key)) {
+            return 0L;
+        }
+        return reqNonNegativeLong(obj, key);
+    }
+
+    private static JsonObject strictParseObject(byte[] bytes) throws IOException {
+        String text;
+        try {
+            text =
+                    StandardCharsets.UTF_8
+                            .newDecoder()
+                            .onMalformedInput(CodingErrorAction.REPORT)
+                            .onUnmappableCharacter(CodingErrorAction.REPORT)
+                            .decode(ByteBuffer.wrap(bytes))
+                            .toString();
+        } catch (CharacterCodingException ex) {
+            throw new IllegalArgumentException("Invalid UTF-8 JSON", ex);
+        }
+        try (JsonReader reader = new JsonReader(new StringReader(text))) {
+            reader.setLenient(false);
+            if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+                throw new IllegalArgumentException("Expected JSON object");
+            }
+            JsonObject obj = readObject(reader, 0);
+            if (reader.peek() != JsonToken.END_DOCUMENT) {
+                throw new IllegalArgumentException("Unexpected trailing JSON content");
+            }
+            return obj;
+        } catch (IllegalStateException | NumberFormatException ex) {
+            throw new IllegalArgumentException("Malformed JSON: " + ex.getMessage(), ex);
+        }
+    }
+
+    private static JsonObject readObject(JsonReader reader, int depth) throws IOException {
+        if (depth > MAX_JSON_DEPTH) {
+            throw new IllegalArgumentException("JSON nesting exceeds limit");
+        }
+        JsonObject obj = new JsonObject();
+        reader.beginObject();
+        while (reader.hasNext()) {
+            String name = reader.nextName();
+            if (obj.has(name)) {
+                throw new IllegalArgumentException("Duplicate JSON key: " + name);
+            }
+            obj.add(name, readElement(reader, depth + 1));
+        }
+        reader.endObject();
+        return obj;
+    }
+
+    private static JsonElement readElement(JsonReader reader, int depth) throws IOException {
+        if (depth > MAX_JSON_DEPTH) {
+            throw new IllegalArgumentException("JSON nesting exceeds limit");
+        }
+        return switch (reader.peek()) {
+            case BEGIN_OBJECT -> readObject(reader, depth);
+            case BEGIN_ARRAY -> {
+                JsonArray arr = new JsonArray();
+                reader.beginArray();
+                while (reader.hasNext()) {
+                    arr.add(readElement(reader, depth + 1));
+                }
+                reader.endArray();
+                yield arr;
+            }
+            case STRING -> new JsonPrimitive(reader.nextString());
+            case NUMBER -> new JsonPrimitive(new ExactNumber(reader.nextString()));
+            case BOOLEAN -> new JsonPrimitive(reader.nextBoolean());
+            case NULL -> {
+                reader.nextNull();
+                yield JsonNull.INSTANCE;
+            }
+            default -> throw new IllegalArgumentException("Unexpected JSON token");
+        };
+    }
+
+    private static final class ExactNumber extends Number {
+        private final String raw;
+        private final BigDecimal value;
+
+        ExactNumber(String raw) {
+            this.raw = raw;
+            this.value = new BigDecimal(raw);
+        }
+
+        @Override
+        public int intValue() {
+            return value.intValue();
+        }
+
+        @Override
+        public long longValue() {
+            return value.longValue();
+        }
+
+        @Override
+        public float floatValue() {
+            return value.floatValue();
+        }
+
+        @Override
+        public double doubleValue() {
+            return value.doubleValue();
+        }
+
+        @Override
+        public String toString() {
+            return raw;
+        }
     }
 
     private static String envRequired(String name) {

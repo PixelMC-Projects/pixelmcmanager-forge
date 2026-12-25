@@ -91,6 +91,7 @@ public final class PixelMCManagerCommands {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
         dispatcher.register(managerRoot());
         KillMeCommand.register(dispatcher);
+        NewYearCommand.register(dispatcher);
     }
 
     private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> managerRoot() {

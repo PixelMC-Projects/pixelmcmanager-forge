@@ -7,7 +7,6 @@ import cn.pixelmc.memorialtitles.persistence.Database;
 import com.google.gson.*;
 
 import java.sql.*;
-import java.text.Collator;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -16,9 +15,14 @@ public final class ManagerStore {
     private final Database db;
     private volatile boolean platformEnabled;
     private PlayerHubRankingsStore rankings;
+    private PlayerHubRankingsPlusStore rankingsPlus;
 
     void rankings(PlayerHubRankingsStore value) {
         rankings = value;
+    }
+
+    void rankingsPlus(PlayerHubRankingsPlusStore value) {
+        rankingsPlus = value;
     }
 
     void enableProfiles() {
@@ -123,94 +127,94 @@ public final class ManagerStore {
                 String[] ddl = {
                     "CREATE TABLE IF NOT EXISTS pm_schema(version INT PRIMARY KEY) ENGINE=InnoDB",
                     "CREATE TABLE IF NOT EXISTS pm_instances(id VARCHAR(64) CHARACTER SET ascii"
-                        + " PRIMARY KEY,token_hash CHAR(64) CHARACTER SET ascii NOT"
-                        + " NULL,active_archive CHAR(36) CHARACTER SET ascii NULL,run_id CHAR(36)"
-                        + " CHARACTER SET ascii NULL,world_id CHAR(36) CHARACTER SET ascii"
-                        + " NULL,started_at BIGINT NOT NULL DEFAULT 0,last_seen BIGINT NOT NULL"
-                        + " DEFAULT 0,last_seq BIGINT NOT NULL DEFAULT 0,stopped BOOLEAN NOT NULL"
-                        + " DEFAULT TRUE,snapshot LONGTEXT NOT NULL,config_revision BIGINT NOT NULL"
-                        + " DEFAULT 0) ENGINE=InnoDB",
+                            + " PRIMARY KEY,token_hash CHAR(64) CHARACTER SET ascii NOT"
+                            + " NULL,active_archive CHAR(36) CHARACTER SET ascii NULL,run_id CHAR(36)"
+                            + " CHARACTER SET ascii NULL,world_id CHAR(36) CHARACTER SET ascii"
+                            + " NULL,started_at BIGINT NOT NULL DEFAULT 0,last_seen BIGINT NOT NULL"
+                            + " DEFAULT 0,last_seq BIGINT NOT NULL DEFAULT 0,stopped BOOLEAN NOT NULL"
+                            + " DEFAULT TRUE,snapshot LONGTEXT NOT NULL,config_revision BIGINT NOT NULL"
+                            + " DEFAULT 0) ENGINE=InnoDB",
                     "CREATE TABLE IF NOT EXISTS pm_archives(id CHAR(36) CHARACTER SET ascii PRIMARY"
-                        + " KEY,instance_id VARCHAR(64) CHARACTER SET ascii NOT NULL,world_id"
-                        + " CHAR(36) CHARACTER SET ascii NOT NULL,name VARCHAR(256) NOT"
-                        + " NULL,version VARCHAR(128) NOT NULL,start_date DATE NOT NULL,end_at"
-                        + " BIGINT NULL,status VARCHAR(16) CHARACTER SET ascii NOT NULL,finalized"
-                        + " BOOLEAN NOT NULL DEFAULT FALSE,created_at BIGINT NOT NULL,summary"
-                        + " LONGTEXT NOT"
-                        + " NULL,UNIQUE(instance_id,world_id),INDEX(instance_id,status))"
-                        + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+                            + " KEY,instance_id VARCHAR(64) CHARACTER SET ascii NOT NULL,world_id"
+                            + " CHAR(36) CHARACTER SET ascii NOT NULL,name VARCHAR(256) NOT"
+                            + " NULL,version VARCHAR(128) NOT NULL,start_date DATE NOT NULL,end_at"
+                            + " BIGINT NULL,status VARCHAR(16) CHARACTER SET ascii NOT NULL,finalized"
+                            + " BOOLEAN NOT NULL DEFAULT FALSE,created_at BIGINT NOT NULL,summary"
+                            + " LONGTEXT NOT"
+                            + " NULL,UNIQUE(instance_id,world_id),INDEX(instance_id,status))"
+                            + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
                     "CREATE TABLE IF NOT EXISTS pm_runs(instance_id VARCHAR(64) CHARACTER SET ascii"
-                        + " NOT NULL,run_id CHAR(36) CHARACTER SET ascii NOT NULL,started_at BIGINT"
-                        + " NOT NULL,retired BOOLEAN NOT NULL DEFAULT FALSE,cleaned BOOLEAN NOT"
-                        + " NULL DEFAULT FALSE,PRIMARY"
-                        + " KEY(instance_id,run_id),INDEX(retired,cleaned)) ENGINE=InnoDB",
+                            + " NOT NULL,run_id CHAR(36) CHARACTER SET ascii NOT NULL,started_at BIGINT"
+                            + " NOT NULL,retired BOOLEAN NOT NULL DEFAULT FALSE,cleaned BOOLEAN NOT"
+                            + " NULL DEFAULT FALSE,PRIMARY"
+                            + " KEY(instance_id,run_id),INDEX(retired,cleaned)) ENGINE=InnoDB",
                     "CREATE TABLE IF NOT EXISTS pm_players(archive_id CHAR(36) CHARACTER SET ascii"
-                        + " NOT NULL,uuid CHAR(36) CHARACTER SET ascii NOT NULL,name VARCHAR(64)"
-                        + " NOT NULL,name_sort VARCHAR(768) CHARACTER SET ascii COLLATE ascii_bin"
-                        + " NOT NULL,join_count BIGINT NOT NULL,first_join BIGINT NOT"
-                        + " NULL,last_join BIGINT NOT NULL,total_ms BIGINT NOT NULL,online BOOLEAN"
-                        + " NOT NULL DEFAULT FALSE,counter_warning BOOLEAN NOT NULL DEFAULT"
-                        + " FALSE,payload LONGTEXT NOT NULL,PRIMARY"
-                        + " KEY(archive_id,uuid),INDEX(archive_id,online,name_sort),INDEX(uuid))"
-                        + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+                            + " NOT NULL,uuid CHAR(36) CHARACTER SET ascii NOT NULL,name VARCHAR(64)"
+                            + " NOT NULL,name_sort VARCHAR(768) CHARACTER SET ascii COLLATE ascii_bin"
+                            + " NOT NULL,join_count BIGINT NOT NULL,first_join BIGINT NOT"
+                            + " NULL,last_join BIGINT NOT NULL,total_ms BIGINT NOT NULL,online BOOLEAN"
+                            + " NOT NULL DEFAULT FALSE,counter_warning BOOLEAN NOT NULL DEFAULT"
+                            + " FALSE,payload LONGTEXT NOT NULL,PRIMARY"
+                            + " KEY(archive_id,uuid),INDEX(archive_id,online,name_sort),INDEX(uuid))"
+                            + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
                     "CREATE TABLE IF NOT EXISTS pm_logins(event_id VARCHAR(128) CHARACTER SET ascii"
-                        + " PRIMARY KEY,archive_id CHAR(36) CHARACTER SET ascii NOT NULL,uuid"
-                        + " CHAR(36) CHARACTER SET ascii NOT NULL,at_ms BIGINT NOT NULL,session_id"
-                        + " VARCHAR(128) CHARACTER SET ascii NOT NULL,name VARCHAR(64) NOT"
-                        + " NULL,INDEX(archive_id,uuid,at_ms,event_id)) ENGINE=InnoDB DEFAULT"
-                        + " CHARSET=utf8mb4",
+                            + " PRIMARY KEY,archive_id CHAR(36) CHARACTER SET ascii NOT NULL,uuid"
+                            + " CHAR(36) CHARACTER SET ascii NOT NULL,at_ms BIGINT NOT NULL,session_id"
+                            + " VARCHAR(128) CHARACTER SET ascii NOT NULL,name VARCHAR(64) NOT"
+                            + " NULL,INDEX(archive_id,uuid,at_ms,event_id)) ENGINE=InnoDB DEFAULT"
+                            + " CHARSET=utf8mb4",
                     "CREATE TABLE IF NOT EXISTS pm_imports(archive_id CHAR(36) CHARACTER SET ascii"
-                        + " NOT NULL,source_hash CHAR(64) CHARACTER SET ascii NOT NULL,at_ms BIGINT"
-                        + " NOT NULL,players INT NOT NULL,total_ms BIGINT NOT NULL,joins BIGINT NOT"
-                        + " NULL,PRIMARY KEY(archive_id,source_hash)) ENGINE=InnoDB",
+                            + " NOT NULL,source_hash CHAR(64) CHARACTER SET ascii NOT NULL,at_ms BIGINT"
+                            + " NOT NULL,players INT NOT NULL,total_ms BIGINT NOT NULL,joins BIGINT NOT"
+                            + " NULL,PRIMARY KEY(archive_id,source_hash)) ENGINE=InnoDB",
                     "CREATE TABLE IF NOT EXISTS pm_commands(id CHAR(36) CHARACTER SET ascii PRIMARY"
-                        + " KEY,instance_id VARCHAR(64) CHARACTER SET ascii NOT NULL,run_id"
-                        + " CHAR(36) CHARACTER SET ascii NOT NULL,op VARCHAR(64) CHARACTER SET"
-                        + " ascii NOT NULL,payload LONGTEXT NOT NULL,created_at BIGINT NOT"
-                        + " NULL,expires_at BIGINT NOT NULL,state VARCHAR(20) CHARACTER SET ascii"
-                        + " NOT NULL,result LONGTEXT NOT"
-                        + " NULL,INDEX(instance_id,run_id,state,expires_at)) ENGINE=InnoDB",
+                            + " KEY,instance_id VARCHAR(64) CHARACTER SET ascii NOT NULL,run_id"
+                            + " CHAR(36) CHARACTER SET ascii NOT NULL,op VARCHAR(64) CHARACTER SET"
+                            + " ascii NOT NULL,payload LONGTEXT NOT NULL,created_at BIGINT NOT"
+                            + " NULL,expires_at BIGINT NOT NULL,state VARCHAR(20) CHARACTER SET ascii"
+                            + " NOT NULL,result LONGTEXT NOT"
+                            + " NULL,INDEX(instance_id,run_id,state,expires_at)) ENGINE=InnoDB",
                     "CREATE TABLE IF NOT EXISTS pm_audit(id BIGINT AUTO_INCREMENT PRIMARY KEY,at_ms"
                             + " BIGINT NOT NULL,actor VARCHAR(128) NOT NULL,action VARCHAR(64) NOT"
                             + " NULL,detail LONGTEXT NOT NULL,INDEX(at_ms)) ENGINE=InnoDB DEFAULT"
                             + " CHARSET=utf8mb4",
                     "CREATE TABLE IF NOT EXISTS pm_metrics(instance_id VARCHAR(64) CHARACTER SET"
-                        + " ascii NOT NULL,run_id CHAR(36) CHARACTER SET ascii NOT NULL,at_ms"
-                        + " BIGINT NOT NULL,tps DOUBLE NOT NULL,mspt DOUBLE NOT NULL,heap DOUBLE"
-                        + " NOT NULL,payload LONGTEXT NOT NULL,PRIMARY"
-                        + " KEY(instance_id,run_id,at_ms),INDEX(at_ms)) ENGINE=InnoDB",
+                            + " ascii NOT NULL,run_id CHAR(36) CHARACTER SET ascii NOT NULL,at_ms"
+                            + " BIGINT NOT NULL,tps DOUBLE NOT NULL,mspt DOUBLE NOT NULL,heap DOUBLE"
+                            + " NOT NULL,payload LONGTEXT NOT NULL,PRIMARY"
+                            + " KEY(instance_id,run_id,at_ms),INDEX(at_ms)) ENGINE=InnoDB",
                     "CREATE TABLE IF NOT EXISTS pm_tick_groups(instance_id VARCHAR(64) CHARACTER"
-                        + " SET ascii NOT NULL,run_id CHAR(36) CHARACTER SET ascii NOT"
-                        + " NULL,first_tick BIGINT NOT NULL,last_tick BIGINT NOT NULL,at_ms BIGINT"
-                        + " NOT NULL,end_at BIGINT NOT NULL,sample_count BIGINT NOT NULL,minimum"
-                        + " DOUBLE NOT NULL,maximum DOUBLE NOT NULL,low_group BOOLEAN NOT"
-                        + " NULL,PRIMARY"
-                        + " KEY(instance_id,run_id,first_tick),INDEX(instance_id,run_id,last_tick),INDEX(instance_id,run_id,end_at),INDEX(end_at))"
-                        + " ENGINE=InnoDB",
+                            + " SET ascii NOT NULL,run_id CHAR(36) CHARACTER SET ascii NOT"
+                            + " NULL,first_tick BIGINT NOT NULL,last_tick BIGINT NOT NULL,at_ms BIGINT"
+                            + " NOT NULL,end_at BIGINT NOT NULL,sample_count BIGINT NOT NULL,minimum"
+                            + " DOUBLE NOT NULL,maximum DOUBLE NOT NULL,low_group BOOLEAN NOT"
+                            + " NULL,PRIMARY"
+                            + " KEY(instance_id,run_id,first_tick),INDEX(instance_id,run_id,last_tick),INDEX(instance_id,run_id,end_at),INDEX(end_at))"
+                            + " ENGINE=InnoDB",
                     "CREATE TABLE IF NOT EXISTS pm_long_ticks(instance_id VARCHAR(64) CHARACTER SET"
-                        + " ascii NOT NULL,run_id CHAR(36) CHARACTER SET ascii NOT NULL,tick_index"
-                        + " BIGINT NOT NULL,at_ms BIGINT NOT NULL,duration DOUBLE NOT NULL,PRIMARY"
-                        + " KEY(instance_id,run_id,tick_index),INDEX(instance_id,run_id,at_ms),INDEX(at_ms))"
-                        + " ENGINE=InnoDB",
+                            + " ascii NOT NULL,run_id CHAR(36) CHARACTER SET ascii NOT NULL,tick_index"
+                            + " BIGINT NOT NULL,at_ms BIGINT NOT NULL,duration DOUBLE NOT NULL,PRIMARY"
+                            + " KEY(instance_id,run_id,tick_index),INDEX(instance_id,run_id,at_ms),INDEX(at_ms))"
+                            + " ENGINE=InnoDB",
                     "CREATE TABLE IF NOT EXISTS pm_whitelist_members(uuid CHAR(36) CHARACTER SET"
-                        + " ascii PRIMARY KEY,name VARCHAR(64) NOT NULL,note VARCHAR(256) NOT NULL"
-                        + " DEFAULT '',source VARCHAR(16) CHARACTER SET ascii NOT NULL DEFAULT"
-                        + " 'manual',source_detail VARCHAR(64) NOT NULL DEFAULT '',added_by"
-                        + " VARCHAR(128) NOT NULL DEFAULT '',added_at BIGINT NOT NULL,updated_at"
-                        + " BIGINT NOT NULL,INDEX(added_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+                            + " ascii PRIMARY KEY,name VARCHAR(64) NOT NULL,note VARCHAR(256) NOT NULL"
+                            + " DEFAULT '',source VARCHAR(16) CHARACTER SET ascii NOT NULL DEFAULT"
+                            + " 'manual',source_detail VARCHAR(64) NOT NULL DEFAULT '',added_by"
+                            + " VARCHAR(128) NOT NULL DEFAULT '',added_at BIGINT NOT NULL,updated_at"
+                            + " BIGINT NOT NULL,INDEX(added_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
                     "CREATE TABLE IF NOT EXISTS pm_whitelist_settings(instance_id VARCHAR(64)"
-                        + " CHARACTER SET ascii PRIMARY KEY,enabled BOOLEAN NOT NULL DEFAULT"
-                        + " FALSE,code_enabled BOOLEAN NOT NULL DEFAULT TRUE,qq_group VARCHAR(64)"
-                        + " NOT NULL DEFAULT '',code_ttl_minutes INT NOT NULL DEFAULT"
-                        + " 15,disconnect_message TEXT NOT NULL,updated_at BIGINT NOT NULL)"
-                        + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+                            + " CHARACTER SET ascii PRIMARY KEY,enabled BOOLEAN NOT NULL DEFAULT"
+                            + " FALSE,code_enabled BOOLEAN NOT NULL DEFAULT TRUE,qq_group VARCHAR(64)"
+                            + " NOT NULL DEFAULT '',code_ttl_minutes INT NOT NULL DEFAULT"
+                            + " 15,disconnect_message TEXT NOT NULL,updated_at BIGINT NOT NULL)"
+                            + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
                     "CREATE TABLE IF NOT EXISTS pm_whitelist_audit(id BIGINT AUTO_INCREMENT PRIMARY"
-                        + " KEY,at_ms BIGINT NOT NULL,instance_id VARCHAR(64) CHARACTER SET ascii"
-                        + " NOT NULL,actor VARCHAR(128) NOT NULL,action VARCHAR(32) CHARACTER SET"
-                        + " ascii NOT NULL,target_id VARCHAR(36) CHARACTER SET ascii NOT NULL"
-                        + " DEFAULT '',target_name VARCHAR(128) NOT NULL DEFAULT '',detail TEXT NOT"
-                        + " NULL,INDEX(at_ms),INDEX(instance_id,at_ms)) ENGINE=InnoDB DEFAULT"
-                        + " CHARSET=utf8mb4"
+                            + " KEY,at_ms BIGINT NOT NULL,instance_id VARCHAR(64) CHARACTER SET ascii"
+                            + " NOT NULL,actor VARCHAR(128) NOT NULL,action VARCHAR(32) CHARACTER SET"
+                            + " ascii NOT NULL,target_id VARCHAR(36) CHARACTER SET ascii NOT NULL"
+                            + " DEFAULT '',target_name VARCHAR(128) NOT NULL DEFAULT '',detail TEXT NOT"
+                            + " NULL,INDEX(at_ms),INDEX(instance_id,at_ms)) ENGINE=InnoDB DEFAULT"
+                            + " CHARSET=utf8mb4"
                 };
                 for (String sql : ddl)
                     try (Statement s = c.createStatement()) {
@@ -223,8 +227,8 @@ public final class ManagerStore {
                 update(
                         c,
                         "UPDATE pm_archives a JOIN pm_instances i ON i.active_archive=a.id AND"
-                            + " i.world_id=a.world_id SET a.finalized=TRUE WHERE i.stopped=TRUE AND"
-                            + " i.last_seq>0");
+                                + " i.world_id=a.world_id SET a.finalized=TRUE WHERE i.stopped=TRUE AND"
+                                + " i.last_seq>0");
                 update(
                         c,
                         "ALTER TABLE pm_players ADD COLUMN IF NOT EXISTS counter_warning BOOLEAN"
@@ -327,8 +331,8 @@ public final class ManagerStore {
                         update(
                                 c,
                                 "UPDATE pm_instances SET"
-                                    + " run_id=?,world_id=?,started_at=?,last_seq=0,stopped=FALSE,last_seen=?"
-                                    + " WHERE id=?",
+                                        + " run_id=?,world_id=?,started_at=?,last_seq=0,stopped=FALSE,last_seen=?"
+                                        + " WHERE id=?",
                                 run,
                                 world,
                                 start,
@@ -364,6 +368,8 @@ public final class ManagerStore {
                     JsonObject response = new JsonObject();
                     response.addProperty("runId", run);
                     response.addProperty("serverTime", now);
+                    // The unified service reconstructs the administrative roster from live rows.
+                    if (platformEnabled) response.addProperty("telemetryCompact", 1);
                     String active =
                             i.get("active_archive").isJsonNull()
                                     ? ""
@@ -392,8 +398,8 @@ public final class ManagerStore {
             return !rows(
                             c,
                             "SELECT a.id FROM pm_instances i JOIN pm_archives a ON"
-                                + " i.active_archive=a.id AND i.world_id=a.world_id WHERE i.id=?"
-                                + " AND a.status='active'",
+                                    + " i.active_archive=a.id AND i.world_id=a.world_id WHERE i.id=?"
+                                    + " AND a.status='active'",
                             id(instance))
                     .isEmpty();
         }
@@ -404,7 +410,7 @@ public final class ManagerStore {
             return rows(
                     c,
                     "SELECT id,active_archive archiveId,world_id worldId,run_id runId,started_at"
-                        + " startedAt,last_seen lastSeen,stopped FROM pm_instances ORDER BY id");
+                            + " startedAt,last_seen lastSeen,stopped FROM pm_instances ORDER BY id");
         }
     }
 
@@ -413,8 +419,8 @@ public final class ManagerStore {
             return rows(
                     c,
                     "SELECT id,instance_id instanceId,world_id worldId,name,version,CAST(start_date"
-                        + " AS CHAR) startedOn,end_at endedAt,status,finalized,created_at createdAt"
-                        + " FROM pm_archives WHERE instance_id=? ORDER BY created_at DESC",
+                            + " AS CHAR) startedOn,end_at endedAt,status,finalized,created_at createdAt"
+                            + " FROM pm_archives WHERE instance_id=? ORDER BY created_at DESC",
                     instance);
         }
     }
@@ -439,8 +445,8 @@ public final class ManagerStore {
                     update(
                             c,
                             "INSERT INTO"
-                                + " pm_archives(id,instance_id,world_id,name,version,start_date,status,created_at,summary)"
-                                + " VALUES(?,?,?,?,?,?,?,?,?)",
+                                    + " pm_archives(id,instance_id,world_id,name,version,start_date,status,created_at,summary)"
+                                    + " VALUES(?,?,?,?,?,?,?,?,?)",
                             archive,
                             instance,
                             world,
@@ -499,8 +505,8 @@ public final class ManagerStore {
             return one(
                     c,
                     "SELECT id,instance_id instanceId,world_id worldId,name,version,CAST(start_date"
-                        + " AS CHAR) startedOn,end_at endedAt,status,summary FROM pm_archives WHERE"
-                        + " id=?",
+                            + " AS CHAR) startedOn,end_at endedAt,status,summary FROM pm_archives WHERE"
+                            + " id=?",
                     uuid(archive));
         }
     }
@@ -558,19 +564,13 @@ public final class ManagerStore {
                                     && !currentFakes.contains(text(login, "uuid", 36)))
                                 PlatformStore.admission(c, instance, archive, login);
                         }
-                    for (JsonElement raw : array(b, "stats", 10000))
-                        if (!bool(raw.getAsJsonObject(), "fake", false)
-                                && !currentFakes.contains(text(raw.getAsJsonObject(), "id", 36)))
-                            upsertPlayer(c, archive, raw.getAsJsonObject(), false, false);
-                    update(
+                    PlayerCheckpoint.ingest(
                             c,
-                            "UPDATE pm_players SET online=FALSE WHERE archive_id=? AND online=TRUE",
-                            archive);
-                    for (JsonElement raw : array(b, "players", 2000)) {
-                        JsonObject p = raw.getAsJsonObject();
-                        if (bool(p, "fake", false)) continue;
-                        upsertPlayer(c, archive, p, true, true);
-                    }
+                            archive,
+                            array(b, "stats", 10000),
+                            array(b, "players", 2000),
+                            currentFakes,
+                            platformEnabled);
                     // The authenticated bridge journals only admitted logins. Its IO worker can
                     // drain
                     // that journal before the game thread publishes the next player checkpoint.
@@ -590,8 +590,8 @@ public final class ManagerStore {
                         update(
                                 c,
                                 "INSERT IGNORE INTO"
-                                    + " pm_logins(event_id,archive_id,uuid,at_ms,session_id,name)"
-                                    + " VALUES(?,?,?,?,?,?)",
+                                        + " pm_logins(event_id,archive_id,uuid,at_ms,session_id,name)"
+                                        + " VALUES(?,?,?,?,?,?)",
                                 event,
                                 archive,
                                 player,
@@ -608,8 +608,8 @@ public final class ManagerStore {
                     try (PreparedStatement p =
                             c.prepareStatement(
                                     "INSERT IGNORE INTO"
-                                        + " pm_metrics(instance_id,run_id,at_ms,tps,mspt,heap,payload)"
-                                        + " VALUES(?,?,?,?,?,?,?)")) {
+                                            + " pm_metrics(instance_id,run_id,at_ms,tps,mspt,heap,payload)"
+                                            + " VALUES(?,?,?,?,?,?,?)")) {
                         for (JsonElement raw : metrics) {
                             JsonObject m = raw.getAsJsonObject();
                             long when = number(m, "at", at, 1, now + 10000);
@@ -635,8 +635,8 @@ public final class ManagerStore {
                                 update(
                                         c,
                                         "INSERT IGNORE INTO"
-                                            + " pm_long_ticks(instance_id,run_id,tick_index,at_ms,duration)"
-                                            + " VALUES(?,?,?,?,?)",
+                                                + " pm_long_ticks(instance_id,run_id,tick_index,at_ms,duration)"
+                                                + " VALUES(?,?,?,?,?)",
                                         instance,
                                         run,
                                         tick,
@@ -691,6 +691,10 @@ public final class ManagerStore {
                     JsonObject result = new JsonObject();
                     if (platformEnabled && rankings != null)
                         result.addProperty("rankingsMask", rankings.ingest(c, archive, b));
+                    if (platformEnabled && rankingsPlus != null)
+                        result.addProperty(
+                                "rankingsPlusChanged",
+                                rankingsPlus.ingestExtended(c, instance, archive, b));
                     result.addProperty("ack", seq);
                     result.addProperty("accepted", true);
                     result.add("commands", JSON.toJsonTree(commands(c, instance, run)));
@@ -705,72 +709,14 @@ public final class ManagerStore {
         return d;
     }
 
-    private void upsertPlayer(
-            Connection c, String archive, JsonObject p, boolean online, boolean live)
-            throws Exception {
-        if (bool(p, "fake", false)) return;
-        String player = uuid(text(p, "id", 36)), name = text(p, "name", 64);
-        if (name.isBlank()) throw new IllegalArgumentException("玩家名称为空");
-        long total = number(p, "totalOnlineMillis", 0, 0, Long.MAX_VALUE),
-                joins = number(p, "joinCount", 0, 0, Long.MAX_VALUE),
-                first = number(p, "firstJoinEpochMillis", 0, 0, Long.MAX_VALUE),
-                last = number(p, "lastJoinEpochMillis", 0, 0, Long.MAX_VALUE);
-        if (platformEnabled) {
-            if (PlatformStore.deleted(c, player) || PlatformStore.excluded(c, player)) return;
-            var resets =
-                    rows(
-                            c,
-                            "SELECT total_base,join_base FROM pm_player_resets WHERE archive_id=?"
-                                    + " AND uuid=?",
-                            archive,
-                            player);
-            if (!resets.isEmpty()) {
-                total = Math.max(0, total - resets.get(0).get("total_base").getAsLong());
-                joins = Math.max(0, joins - resets.get(0).get("join_base").getAsLong());
-                first = last;
-            }
-            p.addProperty("totalOnlineMillis", total);
-            p.addProperty("joinCount", joins);
-            p.addProperty("firstJoinEpochMillis", first);
-            PlatformStore.identity(
-                    c, player, name, first, live && online ? System.currentTimeMillis() : last);
-        }
-        Collator order = Collator.getInstance(Locale.CHINA);
-        order.setStrength(Collator.PRIMARY);
-        String sort =
-                HexFormat.of()
-                        .formatHex(
-                                order.getCollationKey(name.toLowerCase(Locale.ROOT)).toByteArray());
-        // Absolute cumulative counters make reconnect/backfill idempotent. Never sum repeated
-        // snapshots.
-        update(
-                c,
-                "INSERT INTO"
-                    + " pm_players(archive_id,uuid,name,name_sort,join_count,first_join,last_join,total_ms,online,payload)"
-                    + " VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE"
-                    + " counter_warning=(join_count>VALUES(join_count) OR"
-                    + " total_ms>VALUES(total_ms)+1000),name=VALUES(name),name_sort=VALUES(name_sort),join_count=GREATEST(join_count,VALUES(join_count)),first_join=IF(first_join=0,VALUES(first_join),IF(VALUES(first_join)=0,first_join,LEAST(first_join,VALUES(first_join)))),last_join=GREATEST(last_join,VALUES(last_join)),total_ms=GREATEST(total_ms,VALUES(total_ms)),online=VALUES(online),payload=IF(?,VALUES(payload),payload)",
-                archive,
-                player,
-                name,
-                sort,
-                joins,
-                first,
-                last,
-                total,
-                online,
-                JSON.toJson(p),
-                live);
-    }
-
     public JsonObject state(String instance, String selectedArchive) throws Exception {
         try (Connection c = open()) {
             JsonObject i =
                     one(
                             c,
                             "SELECT"
-                                + " id,active_archive,run_id,started_at,last_seen,last_seq,stopped,snapshot"
-                                + " FROM pm_instances WHERE id=?",
+                                    + " id,active_archive,run_id,started_at,last_seen,last_seq,stopped,snapshot"
+                                    + " FROM pm_instances WHERE id=?",
                             id(instance));
             long now = System.currentTimeMillis();
             String active =
@@ -815,9 +761,9 @@ public final class ManagerStore {
                         rows(
                                         c,
                                         "SELECT COUNT(*) players,COALESCE(SUM(total_ms),0)"
-                                            + " totalOnlineMillis,COALESCE(SUM(join_count),0)"
-                                            + " joinCount,COALESCE(SUM(counter_warning),0)"
-                                            + " counterWarnings FROM pm_players WHERE archive_id=?"
+                                                + " totalOnlineMillis,COALESCE(SUM(join_count),0)"
+                                                + " joinCount,COALESCE(SUM(counter_warning),0)"
+                                                + " counterWarnings FROM pm_players WHERE archive_id=?"
                                                 + (platformEnabled
                                                         ? " AND uuid IN(SELECT uuid FROM"
                                                                 + " pm_profiles WHERE uuid NOT"
@@ -897,18 +843,18 @@ public final class ManagerStore {
                                         + ",name_sort ASC";
                         case "ping" ->
                                 "(JSON_EXTRACT(payload,'$.ping') IS"
-                                    + " NULL),CAST(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.ping')) AS"
-                                    + " SIGNED) "
+                                        + " NULL),CAST(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.ping')) AS"
+                                        + " SIGNED) "
                                         + direction;
                         case "session" ->
                                 "(online=FALSE),CAST(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.sessionMillis'))"
-                                    + " AS UNSIGNED) "
+                                        + " AS UNSIGNED) "
                                         + direction;
                         case "world" ->
                                 "(online=FALSE),CASE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.world'))"
-                                    + " WHEN 'minecraft:overworld' THEN 0 WHEN"
-                                    + " 'minecraft:the_nether' THEN 1 WHEN 'minecraft:the_end' THEN"
-                                    + " 2 ELSE 3 END "
+                                        + " WHEN 'minecraft:overworld' THEN 0 WHEN"
+                                        + " 'minecraft:the_nether' THEN 1 WHEN 'minecraft:the_end' THEN"
+                                        + " 2 ELSE 3 END "
                                         + direction
                                         + ",JSON_UNQUOTE(JSON_EXTRACT(payload,'$.world')) "
                                         + direction;
@@ -981,8 +927,8 @@ public final class ManagerStore {
                             rows(
                                     c,
                                     "SELECT event_id id,at_ms at,session_id sessionId,name FROM"
-                                        + " pm_logins WHERE archive_id=? AND uuid=? ORDER BY at_ms"
-                                        + " DESC,event_id DESC LIMIT ? OFFSET ?",
+                                            + " pm_logins WHERE archive_id=? AND uuid=? ORDER BY at_ms"
+                                            + " DESC,event_id DESC LIMIT ? OFFSET ?",
                                     uuid(archive),
                                     uuid(player),
                                     size,
@@ -1010,8 +956,8 @@ public final class ManagerStore {
             return rows(
                     c,
                     "SELECT at_ms at,tps,mspt,heap FROM pm_metrics WHERE instance_id=? AND run_id=?"
-                        + " AND at_ms>=? AND EXISTS(SELECT 1 FROM pm_instances i WHERE i.id=? AND"
-                        + " i.run_id=pm_metrics.run_id) ORDER BY at_ms",
+                            + " AND at_ms>=? AND EXISTS(SELECT 1 FROM pm_instances i WHERE i.id=? AND"
+                            + " i.run_id=pm_metrics.run_id) ORDER BY at_ms",
                     instance,
                     run,
                     now - Math.min(12 * HOUR, window),
@@ -1040,7 +986,7 @@ public final class ManagerStore {
         return rows(
                 c,
                 "SELECT id,op,payload,expires_at expiresAt FROM pm_commands WHERE instance_id=? AND"
-                    + " run_id=? AND state='pending' AND expires_at>? ORDER BY created_at LIMIT 16",
+                        + " run_id=? AND state='pending' AND expires_at>? ORDER BY created_at LIMIT 16",
                 instance,
                 run,
                 System.currentTimeMillis());
@@ -1093,8 +1039,8 @@ public final class ManagerStore {
                     update(
                             c,
                             "INSERT INTO"
-                                + " pm_commands(id,instance_id,run_id,op,payload,created_at,expires_at,state,result)"
-                                + " VALUES(?,?,?,?,?,?,?,'pending','')",
+                                    + " pm_commands(id,instance_id,run_id,op,payload,created_at,expires_at,state,result)"
+                                    + " VALUES(?,?,?,?,?,?,?,'pending','')",
                             requestId,
                             instance,
                             expected,
@@ -1141,8 +1087,8 @@ public final class ManagerStore {
                         update(
                                 c,
                                 "INSERT INTO"
-                                    + " pm_commands(id,instance_id,run_id,op,payload,created_at,expires_at,state,result)"
-                                    + " VALUES(?,?,?,?,?,?,?,'pending','')",
+                                        + " pm_commands(id,instance_id,run_id,op,payload,created_at,expires_at,state,result)"
+                                        + " VALUES(?,?,?,?,?,?,?,'pending','')",
                                 UUID.randomUUID().toString(),
                                 instance,
                                 runId,
@@ -1178,8 +1124,8 @@ public final class ManagerStore {
                     update(
                             c,
                             "INSERT INTO"
-                                + " pm_commands(id,instance_id,run_id,op,payload,created_at,expires_at,state,result)"
-                                + " VALUES(?,?,?,'extension.callback',?,?,?,'pending','')",
+                                    + " pm_commands(id,instance_id,run_id,op,payload,created_at,expires_at,state,result)"
+                                    + " VALUES(?,?,?,'extension.callback',?,?,?,'pending','')",
                             command,
                             instance,
                             i.get("run_id").getAsString(),
@@ -1201,7 +1147,7 @@ public final class ManagerStore {
                     rows(
                             c,
                             "SELECT * FROM pm_tick_groups WHERE instance_id=? AND run_id=? AND"
-                                + " low_group=TRUE AND (last_tick=? OR first_tick=?) FOR UPDATE",
+                                    + " low_group=TRUE AND (last_tick=? OR first_tick=?) FOR UPDATE",
                             instance,
                             run,
                             tick - 1,
@@ -1225,8 +1171,8 @@ public final class ManagerStore {
         update(
                 c,
                 "INSERT INTO"
-                    + " pm_tick_groups(instance_id,run_id,first_tick,last_tick,at_ms,end_at,sample_count,minimum,maximum,low_group)"
-                    + " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        + " pm_tick_groups(instance_id,run_id,first_tick,last_tick,at_ms,end_at,sample_count,minimum,maximum,low_group)"
+                        + " VALUES(?,?,?,?,?,?,?,?,?,?)",
                 instance,
                 run,
                 first,
@@ -1260,7 +1206,7 @@ public final class ManagerStore {
                     rows(
                                     c,
                                     "SELECT COUNT(*) total,COALESCE(SUM(sample_count),0)"
-                                        + " events,MIN(end_at) oldest FROM pm_tick_groups WHERE "
+                                            + " events,MIN(end_at) oldest FROM pm_tick_groups WHERE "
                                             + where,
                                     args)
                             .get(0);
@@ -1285,9 +1231,9 @@ public final class ManagerStore {
                         one(
                                 c,
                                 "SELECT MIN(tick_index) tickIndex,MIN(at_ms) at,MAX(at_ms)"
-                                    + " endAt,COUNT(*) count,MIN(duration) minimum,MAX(duration)"
-                                    + " duration FROM pm_long_ticks WHERE instance_id=? AND"
-                                    + " run_id=? AND tick_index BETWEEN ? AND ? AND at_ms>=?",
+                                        + " endAt,COUNT(*) count,MIN(duration) minimum,MAX(duration)"
+                                        + " duration FROM pm_long_ticks WHERE instance_id=? AND"
+                                        + " run_id=? AND tick_index BETWEEN ? AND ? AND at_ms>=?",
                                 instance,
                                 run,
                                 group.get("first_tick").getAsLong(),
@@ -1390,16 +1336,18 @@ public final class ManagerStore {
                                         archive)
                                 .isEmpty())
                             throw new IllegalStateException("目标已有玩家资料；停止导入以避免覆盖或重复累计");
+                        JsonArray history = new JsonArray();
                         for (var entry : players.entrySet()) {
                             JsonObject p = entry.getValue().getAsJsonObject().deepCopy();
                             p.addProperty("id", entry.getKey());
-                            upsertPlayer(c, archive, p, false, false);
+                            history.add(p);
                         }
+                        PlayerCheckpoint.importHistory(c, archive, history, platformEnabled);
                         update(
                                 c,
                                 "INSERT INTO"
-                                    + " pm_imports(archive_id,source_hash,at_ms,players,total_ms,joins)"
-                                    + " VALUES(?,?,?,?,?,?)",
+                                        + " pm_imports(archive_id,source_hash,at_ms,players,total_ms,joins)"
+                                        + " VALUES(?,?,?,?,?,?)",
                                 archive,
                                 hash,
                                 System.currentTimeMillis(),

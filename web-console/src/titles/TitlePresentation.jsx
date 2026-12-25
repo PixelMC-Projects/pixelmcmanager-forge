@@ -12,6 +12,7 @@ export const defaultPresentation = () => ({
   edition: 'none',
   editionSubtitle: '',
   editionSeal: '',
+  sourceLabel: '',
 });
 
 export function validatePresentation(value) {
@@ -22,6 +23,10 @@ export function validatePresentation(value) {
   if (!presets.editions.some(item => item.id === edition)) throw new Error('请选择有效的典藏特装模板。');
   if ((value?.editionSubtitle || '').length > 32) throw new Error('典藏副标题最多 32 字。');
   if ((value?.editionSeal || '').length > 8) throw new Error('典藏印章最多 8 字。');
+  const rawSourceLabel = value?.sourceLabel ?? '';
+  if (typeof rawSourceLabel !== 'string') throw new Error('来源短语须为文字。');
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ud800-\udfff§]/u.test(rawSourceLabel)) throw new Error('来源短语不可包含换行、控制字符或 §。');
+  if (Array.from(rawSourceLabel.trim()).length > 16) throw new Error('来源短语最多 16 字。');
 }
 
 export const TitleCardPreview = HubTitleCardPreview;
@@ -80,6 +85,16 @@ export function PresentationFields({ title, onChange, disabled }) {
         {select('theme', 'themes', '卡片主题')}
         {select('edition', 'editions', '典藏特装')}
       </div>
+      <label>
+        来源短语（选填，最多 16 字）
+        <input
+          value={value.sourceLabel ?? ''}
+          aria-invalid={Array.from((value.sourceLabel ?? '').trim()).length > 16 || undefined}
+          placeholder="例如：2027新春、2.7.1结档"
+          disabled={disabled}
+          onChange={e => onChange({ ...value, sourceLabel: e.target.value })}
+        />
+      </label>
       {limited && (
         <div className="form-columns">
           <label>
@@ -106,7 +121,7 @@ export function PresentationFields({ title, onChange, disabled }) {
       )}
       <TitleCardPreview title={title} />
       <p className="field-help">
-        徽章、稀有度与典藏特装用于 Hub 玩家卡片与详情页展示；称号文字沿用原有颜色与渐变样式。
+        徽章、稀有度、来源短语与典藏特装用于 Hub 玩家卡片与详情页展示；来源短语留空则不显示，称号文字沿用原有颜色与渐变样式。
       </p>
     </section>
   );

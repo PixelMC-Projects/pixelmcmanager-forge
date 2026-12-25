@@ -33,7 +33,7 @@ export function Titles({ context }) {
   const [sort,setSort] = useState({key:'created',direction:'desc'}), [editor,setEditor] = useState(null);
   const [deleting, setDeleting] = useState(null);
   useEffect(() => setPage(0), [search,tab,sort]);
-  const filtered = state.titles.filter(t => `${textOf(t)} ${t.category} ${t.source}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+  const filtered = state.titles.filter(t => `${textOf(t)} ${t.category} ${t.source} ${t.presentation?.sourceLabel || ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
     .filter(t => tab===0 || t.issuable===(tab===1))
 ;
   const list = sortTitleRows(filtered,sort,state.holderCounts);

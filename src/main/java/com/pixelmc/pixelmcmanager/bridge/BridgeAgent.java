@@ -47,7 +47,19 @@ public final class BridgeAgent {
     private volatile int platformStorage;
     private volatile int playerHubCapability;
     private volatile int communityCapability;
+    private volatile int settlementCapability;
+    private volatile int duoCapability;
+    private volatile int newyearCapability;
+    private volatile boolean newyearAvailable;
+    private volatile int landmarksCapability;
+    private volatile int rankingsPlusCapability;
+    private volatile int chronicleCapability;
     private volatile String communityRevision = "";
+    private volatile String duoRevision = "";
+    private volatile String newyearRevision = "";
+    private volatile String landmarksRevision = "";
+    private volatile String rankingsPlusRevision = "";
+    private volatile String chronicleRevision = "";
     private volatile String playerHubRevision = "";
     private volatile String whitelistRevision = "";
     private volatile com.pixelmc.pixelmcmanager.whitelist.WhitelistGate whitelistGate;
@@ -70,9 +82,22 @@ public final class BridgeAgent {
     private boolean rankingDrainScheduled;
     private final com.pixelmc.pixelmcmanager.compat.FoodBookCompat foodBook =
             new com.pixelmc.pixelmcmanager.compat.FoodBookCompat(this::admitted);
+    private final com.pixelmc.pixelmcmanager.compat.StarcatcherCompat starcatcher =
+            new com.pixelmc.pixelmcmanager.compat.StarcatcherCompat(this::admitted);
+    private final com.pixelmc.pixelmcmanager.compat.ShareABiteCompat shareABite =
+            new com.pixelmc.pixelmcmanager.compat.ShareABiteCompat();
+    private final ChronicleConfigManager chronicleConfig =
+            new ChronicleConfigManager(PixelMCManager.LOGGER);
+    private final com.pixelmc.pixelmcmanager.compat.FtbQuestsChronicleCompat chronicleCompat =
+            new com.pixelmc.pixelmcmanager.compat.FtbQuestsChronicleCompat(
+                    this::admitted, chronicleConfig);
 
     public com.pixelmc.pixelmcmanager.compat.FoodBookCompat foodBook() {
         return foodBook;
+    }
+
+    public com.pixelmc.pixelmcmanager.compat.StarcatcherCompat starcatcher() {
+        return starcatcher;
     }
 
     private volatile MinecraftServer server;
@@ -90,7 +115,8 @@ public final class BridgeAgent {
     private long lostFrames;
     private final ArrayDeque<JsonObject> collections = new ArrayDeque<>();
     private final Map<String, Long> gcIds = new HashMap<>();
-    private final AtomicReference<JsonObject> latest = new AtomicReference<>();
+    private final AtomicReference<TelemetryFrame> latest = new AtomicReference<>();
+    private final TelemetryFrame.Writer telemetry = new TelemetryFrame.Writer();
     private final ConcurrentLinkedQueue<JsonObject> loginQueue = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<JsonObject> ackQueue = new ConcurrentLinkedQueue<>();
     private final Set<UUID> admitted = ConcurrentHashMap.newKeySet();
@@ -151,7 +177,19 @@ public final class BridgeAgent {
         playerHubCapability = 0;
         playerHubRevision = "";
         communityCapability = 0;
+        settlementCapability = 0;
+        duoCapability = 0;
+        newyearCapability = 0;
+        newyearAvailable = false;
+        landmarksCapability = 0;
+        rankingsPlusCapability = 0;
+        chronicleCapability = 0;
         communityRevision = "";
+        duoRevision = "";
+        newyearRevision = "";
+        landmarksRevision = "";
+        rankingsPlusRevision = "";
+        chronicleRevision = "";
         whitelistRevision = "";
         blockedWhitelistQueue.clear();
         clearRankingReads();
@@ -160,6 +198,9 @@ public final class BridgeAgent {
         onlineRankingNotifyPending = false;
         rankingsCapability = 0;
         foodBook.clear();
+        starcatcher.clear();
+        shareABite.clear();
+        chronicleCompat.clear();
         run = UUID.randomUUID().toString();
         status = "disabled";
         url = "";
@@ -183,6 +224,7 @@ public final class BridgeAgent {
         collections.clear();
         gcIds.clear();
         latest.set(null);
+        telemetry.hello(new JsonObject());
         loginQueue.clear();
         ackQueue.clear();
         admitted.clear();
@@ -365,6 +407,7 @@ public final class BridgeAgent {
         admitted.add(player.getUUID());
         sessions.put(player.getUUID(), at);
         foodBook.login(player);
+        starcatcher.login(player);
         if (bridge != null && !bridge.enabled) return;
         JsonObject event = new JsonObject();
         String eventId = UUID.randomUUID().toString();
@@ -384,8 +427,16 @@ public final class BridgeAgent {
         PlayerHubApi.logout(id);
         PlayerHubUpdatesApi.logout(id);
         com.pixelmc.pixelmcmanager.api.PlayerHubCommunityApi.logout(id);
+        com.pixelmc.pixelmcmanager.api.PlayerHubSettlementApi.logout(id);
+        com.pixelmc.pixelmcmanager.api.PlayerHubDuoApi.logout(id);
+        com.pixelmc.pixelmcmanager.api.PlayerHubNewYearApi.logout(id);
+        com.pixelmc.pixelmcmanager.api.PlayerHubLandmarkApi.logout(id);
         com.pixelmc.pixelmcmanager.api.PlayerHubRankingsApi.logout(id);
+        com.pixelmc.pixelmcmanager.api.PlayerHubRankingsPlusApi.logout(id);
+        com.pixelmc.pixelmcmanager.api.PlayerHubChronicleApi.logout(id);
+        chronicleCompat.logout(id);
         foodBook.logout(id);
+        starcatcher.logout(id);
     }
 
     @SubscribeEvent
@@ -393,6 +444,10 @@ public final class BridgeAgent {
         if (!startRuntime()) return;
         server = event.getServer();
         foodBook.start(server);
+        starcatcher.start(server);
+        shareABite.start(server);
+        chronicleConfig.loadOrCreate(FMLPaths.CONFIGDIR.get());
+        chronicleCompat.start(server);
         startedAt = System.currentTimeMillis();
         lastSampleNano = System.nanoTime();
         folder = server.getWorldPath(LevelResource.ROOT).resolve("pixelmcmanager/bridge");
@@ -409,6 +464,37 @@ public final class BridgeAgent {
                 stats,
                 id -> !stopping && admitted(id),
                 () -> platformStorage == 1 && communityCapability == 1);
+        com.pixelmc.pixelmcmanager.api.PlayerHubSettlementApi.attach(
+                stats,
+                id -> !stopping && admitted(id),
+                () -> platformStorage == 1 && settlementCapability == 1);
+        com.pixelmc.pixelmcmanager.api.PlayerHubDuoApi.attach(
+                stats,
+                id -> !stopping && admitted(id),
+                () -> platformStorage == 1 && duoCapability == 1,
+                () -> Set.copyOf(admitted));
+        com.pixelmc.pixelmcmanager.api.PlayerHubNewYearApi.attach(
+                stats,
+                id -> !stopping && admitted(id),
+                () -> platformStorage == 1 && newyearCapability == 1,
+                () -> newyearAvailable);
+        com.pixelmc.pixelmcmanager.api.PlayerHubLandmarkApi.attach(
+                stats,
+                id -> !stopping && admitted(id),
+                () -> platformStorage == 1 && landmarksCapability == 1);
+        com.pixelmc.pixelmcmanager.api.PlayerHubRankingsPlusApi.attach(
+                stats,
+                id -> !stopping && admitted(id),
+                () -> platformStorage == 1 && rankingsPlusCapability == 1);
+        com.pixelmc.pixelmcmanager.api.PlayerHubRankingsPlusApi.winScope(
+                () -> {
+                    BridgeConfig cfg = bridge;
+                    return cfg != null && cfg.enabled ? cfg.instanceId : "";
+                });
+        com.pixelmc.pixelmcmanager.api.PlayerHubChronicleApi.attach(
+                stats,
+                id -> !stopping && admitted(id),
+                () -> platformStorage == 1 && chronicleCapability == 1);
         PlayerHubApi.attach(
                 stats,
                 id -> !stopping && admitted(id),
@@ -573,6 +659,7 @@ public final class BridgeAgent {
         tickSum += ms;
         tickCount++;
         tickIndex++;
+        chronicleCompat.tick(tickIndex, chronicleRevision);
         if (ms > 50) {
             JsonObject t = new JsonObject();
             t.addProperty("at", System.currentTimeMillis());
@@ -596,7 +683,7 @@ public final class BridgeAgent {
         JsonObject packet = new JsonObject();
         packet.addProperty("at", now);
         packet.addProperty("stopped", stopped);
-        JsonArray people = new JsonArray(), all = new JsonArray();
+        JsonArray people = new JsonArray();
         boolean full = stopped || now - lastStatsSync >= 30000;
         List<PlayerStatsEntry> entries =
                 full
@@ -606,30 +693,29 @@ public final class BridgeAgent {
                                 .filter(e -> e.stats() != null)
                                 .toList();
         if (full) lastStatsSync = now;
+        List<PlayerStatsEntry> offline = full ? new ArrayList<>() : null;
+        shareABite.sampleIfDue(now);
         for (PlayerStatsEntry entry : entries) {
-            PlayerStats p = entry.stats();
-            JsonObject raw = JSON.toJsonTree(p).getAsJsonObject();
-            raw.addProperty("id", entry.uuid().toString());
             ServerPlayer online = server.getPlayerList().getPlayer(entry.uuid());
-            boolean present = online != null && admitted(online.getUUID());
-            if (present) {
-                raw.addProperty(
-                        "totalOnlineMillis",
-                        p.totalOnlineMillis + stats.uncheckpointedMillis(entry.uuid(), now));
-                foodBook.append(online, raw);
+            if (online == null || !admitted(online.getUUID())) {
+                if (offline != null) offline.add(entry);
+                continue;
             }
-            all.add(raw.deepCopy());
-            if (present) {
-                raw.addProperty("world", online.serverLevel().dimension().location().toString());
-                raw.addProperty(
-                        "dimensionId", online.serverLevel().dimension().location().toString());
-                raw.addProperty("ping", online.latency);
-                raw.addProperty(
-                        "sessionMillis",
-                        Math.max(0, now - sessions.getOrDefault(entry.uuid(), now)));
-                raw.addProperty("isOnline", true);
-                people.add(raw);
-            }
+            JsonObject raw = TelemetryFrame.stats(entry);
+            raw.addProperty(
+                    "totalOnlineMillis",
+                    entry.stats().totalOnlineMillis
+                            + stats.uncheckpointedMillis(entry.uuid(), now));
+            foodBook.append(online, raw);
+            starcatcher.append(online, raw);
+            shareABite.appendPlayer(online, raw);
+            raw.addProperty("world", online.serverLevel().dimension().location().toString());
+            raw.addProperty("dimensionId", online.serverLevel().dimension().location().toString());
+            raw.addProperty("ping", online.latency);
+            raw.addProperty(
+                    "sessionMillis", Math.max(0, now - sessions.getOrDefault(entry.uuid(), now)));
+            raw.addProperty("isOnline", true);
+            people.add(raw);
         }
         for (ServerPlayer p : server.getPlayerList().getPlayers())
             if (fake(p)) {
@@ -641,7 +727,6 @@ public final class BridgeAgent {
                 people.add(raw);
             }
         packet.add("players", people);
-        packet.add("stats", all);
         packet.add("longTicks", JSON.toJsonTree(ticks));
         ticks.clear();
         JsonObject snapshot = new JsonObject();
@@ -658,9 +743,11 @@ public final class BridgeAgent {
         snapshot.addProperty("limit", server.getMaxPlayers());
         snapshot.addProperty("saveBytes", saveBytes);
         snapshot.addProperty("storageAt", storageAt);
-        snapshot.add("players", people);
         snapshot.add("extensions", ManagerBridgeApi.extensions());
         snapshot.add("foodCompatibility", foodBook.capability());
+        snapshot.add("fishingCompatibility", starcatcher.capability());
+        snapshot.add("treatsCompatibility", shareABite.treatsCapability());
+        snapshot.add("starlampCompatibility", shareABite.starlampCapability());
         snapshot.addProperty("bridgeStatus", status);
         snapshot.addProperty("tickIndex", tickIndex);
         JsonObject metric = new JsonObject();
@@ -761,8 +848,9 @@ public final class BridgeAgent {
         control.addProperty("expiresAt", mobileHoldUntil);
         snapshot.add("mobileControl", control);
         packet.add("snapshot", snapshot);
-        latest.set(packet);
-        if (!frames.offer(packet)) lostFrames++;
+        TelemetryFrame capture = new TelemetryFrame(packet, offline, shareABite.snapshotTotals());
+        latest.accumulateAndGet(capture, TelemetryFrame::coalesce);
+        if (!frames.offer(capture.sample())) lostFrames++;
         if (now >= nextDisk) {
             nextDisk = now + 1800000;
             Path root = server.getWorldPath(LevelResource.ROOT);
@@ -873,9 +961,9 @@ public final class BridgeAgent {
             }
             JsonObject frame;
             while ((frame = frames.poll()) != null) spool.append(frame, System.currentTimeMillis());
-            JsonObject newest = latest.getAndSet(null);
+            TelemetryFrame newest = latest.getAndSet(null);
             if (newest != null) {
-                current = newest;
+                current = freshPending ? TelemetryFrame.coalesce(current, newest) : newest;
                 freshPending = true;
             }
             if ((needHello && inflight == null) || archive.isEmpty()) {
@@ -883,10 +971,7 @@ public final class BridgeAgent {
                 hello.addProperty("runId", run);
                 hello.addProperty("worldId", world);
                 hello.addProperty("startedAt", startedAt);
-                JsonObject info =
-                        current == null
-                                ? new JsonObject()
-                                : current.getAsJsonObject("snapshot").deepCopy();
+                JsonObject info = current == null ? new JsonObject() : current.info();
                 info.add("extensions", ManagerBridgeApi.extensions());
                 hello.add("info", info);
                 JsonObject response = request("hello", hello);
@@ -895,6 +980,11 @@ public final class BridgeAgent {
                 rankingsRevision(response);
                 updatesRevision(response);
                 communityRevision(response);
+                duoRevision(response);
+                newyearRevision(response);
+                landmarksRevision(response);
+                rankingsPlusRevision(response);
+                chronicleRevision(response);
                 syncWhitelist(response);
                 try {
                     if (playerHubScope != null) playerHubScope.hello(response);
@@ -907,6 +997,7 @@ public final class BridgeAgent {
                         response.has("platformStorage")
                                 ? response.get("platformStorage").getAsInt()
                                 : 0;
+                telemetry.hello(response);
                 needHello = false;
                 url = response.get("publicUrl").getAsString();
                 archive = response.has("archiveId") ? response.get("archiveId").getAsString() : "";
@@ -914,10 +1005,11 @@ public final class BridgeAgent {
                     status = "binding-required";
                     return;
                 }
+                chronicleCompat.onBridgeReady(archive);
             }
             if (inflight == null && current != null && freshPending) {
                 freshPending = false;
-                inflight = current.deepCopy();
+                inflight = telemetry.encode(current);
                 inflight.addProperty("runId", run);
                 inflight.addProperty("archiveId", archive);
                 inflight.addProperty("seq", ++seq);
@@ -945,13 +1037,20 @@ public final class BridgeAgent {
                 rankingsRevision(response);
                 updatesRevision(response);
                 communityRevision(response);
+                duoRevision(response);
+                newyearRevision(response);
+                landmarksRevision(response);
+                rankingsPlusRevision(response);
+                chronicleRevision(response);
                 syncWhitelist(response);
+                if (!archive.isEmpty()) chronicleCompat.onBridgeReady(archive);
                 if (response.get("ack").getAsLong() >= inflight.get("seq").getAsLong()) {
                     remove(pendingLogins, inflight.getAsJsonArray("logins").size());
                     spool.acknowledge();
                     atomic(folder.resolve("pending-logins.json"), JSON.toJson(pendingLogins));
                     if (inflight.has("stopped") && inflight.get("stopped").getAsBoolean())
                         finalized = true;
+                    telemetry.acknowledge();
                     inflight = null;
                     status = "connected";
                 }
@@ -963,7 +1062,17 @@ public final class BridgeAgent {
             needHello = true;
             platformStorage = 0;
             playerHubCapability = 0;
+            communityCapability = 0;
+            settlementCapability = 0;
+            duoCapability = 0;
+            landmarksCapability = 0;
+            rankingsPlusCapability = 0;
+            chronicleCapability = 0;
             playerHubRevision = "";
+            duoRevision = "";
+            landmarksRevision = "";
+            rankingsPlusRevision = "";
+            chronicleRevision = "";
             whitelistRevision = "";
             rankingsCapability = 0;
             rankingsTokens.clear();
@@ -971,7 +1080,7 @@ public final class BridgeAgent {
         }
     }
 
-    private JsonObject current;
+    private TelemetryFrame current;
     private boolean freshPending;
 
     private static JsonArray head(ArrayDeque<JsonObject> queue, int max) {
@@ -1067,6 +1176,8 @@ public final class BridgeAgent {
     private void communityRevision(JsonObject response) {
         if (response.has("communityApi"))
             communityCapability = response.get("communityApi").getAsInt();
+        if (response.has("settlementApi"))
+            settlementCapability = response.get("settlementApi").getAsInt();
         if (!response.has("communityRevision")
                 || !response.get("communityRevision").isJsonPrimitive()) return;
         String revision = response.get("communityRevision").getAsString();
@@ -1086,6 +1197,170 @@ public final class BridgeAgent {
                         /* Hub is optional. */
                     } catch (ReflectiveOperationException | LinkageError incompatible) {
                         PixelMCManager.LOGGER.debug("Optional community change hint unavailable");
+                    }
+                });
+    }
+
+    private void duoRevision(JsonObject response) {
+        if (response.has("duoApi") && response.get("duoApi").isJsonPrimitive())
+            duoCapability = response.get("duoApi").getAsInt();
+        if (!response.has("duoRevision") || !response.get("duoRevision").isJsonPrimitive()) return;
+        String revision = response.get("duoRevision").getAsString();
+        if (revision.length() > 160 || revision.equals(duoRevision)) return;
+        String previous = duoRevision;
+        duoRevision = revision;
+        if (previous.isEmpty()) return;
+        MinecraftServer target = server;
+        long generation = runtimeGeneration;
+        if (target == null || stopping) return;
+        target.execute(
+                () -> {
+                    if (!runtimeCurrent(generation) || server != target || stopping) return;
+                    try {
+                        Class<?> hubNetwork = Class.forName("com.pixelmc.hub.network.HubNetwork");
+                        try {
+                            hubNetwork
+                                    .getMethod("duoChanged", MinecraftServer.class)
+                                    .invoke(null, target);
+                        } catch (NoSuchMethodException fallback) {
+                            hubNetwork
+                                    .getMethod("communityChanged", MinecraftServer.class)
+                                    .invoke(null, target);
+                        }
+                    } catch (ClassNotFoundException absent) {
+                        /* Hub is optional. */
+                    } catch (ReflectiveOperationException | LinkageError incompatible) {
+                        PixelMCManager.LOGGER.debug("Optional duo change hint unavailable");
+                    }
+                });
+    }
+
+    private void newyearRevision(JsonObject response) {
+        if (response.has("newyearApi") && response.get("newyearApi").isJsonPrimitive())
+            newyearCapability = response.get("newyearApi").getAsInt();
+        boolean availabilityChanged = false;
+        if (response.has("newyearAvailable")
+                && response.get("newyearAvailable").isJsonPrimitive()
+                && response.getAsJsonPrimitive("newyearAvailable").isBoolean()) {
+            boolean nextAvail = response.get("newyearAvailable").getAsBoolean();
+            if (nextAvail != newyearAvailable) {
+                newyearAvailable = nextAvail;
+                availabilityChanged = true;
+            }
+        }
+        boolean revisionChanged = false;
+        if (response.has("newyearRevision") && response.get("newyearRevision").isJsonPrimitive()) {
+            String revision = response.get("newyearRevision").getAsString();
+            if (revision.length() <= 160 && !revision.equals(newyearRevision)) {
+                String previous = newyearRevision;
+                newyearRevision = revision;
+                if (!previous.isEmpty()) revisionChanged = true;
+            }
+        }
+        if (!availabilityChanged && !revisionChanged) return;
+        MinecraftServer target = server;
+        long generation = runtimeGeneration;
+        if (target == null || stopping) return;
+        target.execute(
+                () -> {
+                    if (!runtimeCurrent(generation) || server != target || stopping) return;
+                    try {
+                        Class<?> hubNetwork = Class.forName("com.pixelmc.hub.network.HubNetwork");
+                        hubNetwork
+                                .getMethod("newYearChanged", MinecraftServer.class)
+                                .invoke(null, target);
+                    } catch (ClassNotFoundException | NoSuchMethodException absent) {
+                        /* Hub or newYearChanged hook is optional. */
+                    } catch (ReflectiveOperationException | LinkageError incompatible) {
+                        PixelMCManager.LOGGER.debug("Optional newyear change hint unavailable");
+                    }
+                });
+    }
+
+    private void landmarksRevision(JsonObject response) {
+        if (response.has("landmarksApi") && response.get("landmarksApi").isJsonPrimitive())
+            landmarksCapability = response.get("landmarksApi").getAsInt();
+        if (!response.has("landmarksRevision")
+                || !response.get("landmarksRevision").isJsonPrimitive()) return;
+        String revision = response.get("landmarksRevision").getAsString();
+        if (revision.length() > 160 || revision.equals(landmarksRevision)) return;
+        String previous = landmarksRevision;
+        landmarksRevision = revision;
+        if (previous.isEmpty()) return;
+        MinecraftServer target = server;
+        long generation = runtimeGeneration;
+        if (target == null || stopping) return;
+        target.execute(
+                () -> {
+                    if (!runtimeCurrent(generation) || server != target || stopping) return;
+                    try {
+                        Class<?> hubNetwork = Class.forName("com.pixelmc.hub.network.HubNetwork");
+                        hubNetwork
+                                .getMethod("landmarksChanged", MinecraftServer.class)
+                                .invoke(null, target);
+                    } catch (ClassNotFoundException | NoSuchMethodException absent) {
+                        /* Hub or landmarksChanged hook is optional. */
+                    } catch (ReflectiveOperationException | LinkageError incompatible) {
+                        PixelMCManager.LOGGER.debug("Optional landmarks change hint unavailable");
+                    }
+                });
+    }
+
+    private void rankingsPlusRevision(JsonObject response) {
+        if (response.has("rankingsPlusApi") && response.get("rankingsPlusApi").isJsonPrimitive())
+            rankingsPlusCapability = response.get("rankingsPlusApi").getAsInt();
+        if (!response.has("rankingsPlusRevision")
+                || !response.get("rankingsPlusRevision").isJsonPrimitive()) return;
+        String revision = response.get("rankingsPlusRevision").getAsString();
+        if (revision.length() > 160 || revision.equals(rankingsPlusRevision)) return;
+        String previous = rankingsPlusRevision;
+        rankingsPlusRevision = revision;
+        if (previous.isEmpty()) return;
+        MinecraftServer target = server;
+        long generation = runtimeGeneration;
+        if (target == null || stopping) return;
+        target.execute(
+                () -> {
+                    if (!runtimeCurrent(generation) || server != target || stopping) return;
+                    try {
+                        Class<?> hubNetwork = Class.forName("com.pixelmc.hub.network.HubNetwork");
+                        hubNetwork
+                                .getMethod("rankingsPlusChanged", MinecraftServer.class)
+                                .invoke(null, target);
+                    } catch (ClassNotFoundException | NoSuchMethodException absent) {
+                        /* Hub or rankingsPlusChanged hook is optional. */
+                    } catch (ReflectiveOperationException | LinkageError incompatible) {
+                        PixelMCManager.LOGGER.debug(
+                                "Optional rankingsPlus change hint unavailable");
+                    }
+                });
+    }
+
+    private void chronicleRevision(JsonObject response) {
+        if (response.has("chronicleApi") && response.get("chronicleApi").isJsonPrimitive())
+            chronicleCapability = response.get("chronicleApi").getAsInt();
+        if (!response.has("chronicleRevision")
+                || !response.get("chronicleRevision").isJsonPrimitive()) return;
+        String revision = response.get("chronicleRevision").getAsString();
+        if (revision.length() > 160 || revision.equals(chronicleRevision)) return;
+        String previous = chronicleRevision;
+        chronicleRevision = revision;
+        if (previous.isEmpty()) return;
+        MinecraftServer target = server;
+        long generation = runtimeGeneration;
+        if (target == null || stopping) return;
+        target.execute(
+                () -> {
+                    if (!runtimeCurrent(generation) || server != target || stopping) return;
+                    try {
+                        Class<?> hubNetwork = Class.forName("com.pixelmc.hub.network.HubNetwork");
+                        hubNetwork
+                                .getMethod("chronicleChanged", MinecraftServer.class)
+                                .invoke(null, target);
+                    } catch (ClassNotFoundException | NoSuchMethodException absent) {
+                        /* Hub or chronicleChanged hook is optional. */
+                    } catch (ReflectiveOperationException | LinkageError incompatible) {
+                        PixelMCManager.LOGGER.debug("Optional chronicle change hint unavailable");
                     }
                 });
     }
@@ -1229,7 +1504,17 @@ public final class BridgeAgent {
             data = JsonParser.parseString(json).getAsJsonObject();
             hubPlayer =
                     extension.equals("playerhub")
-                                    && Set.of("playerHub", "rankings", "community").contains(method)
+                                    && Set.of(
+                                                    "playerHub",
+                                                    "rankings",
+                                                    "community",
+                                                    "settlement",
+                                                    "duo",
+                                                    "newyear",
+                                                    "landmarks",
+                                                    "rankingsPlus",
+                                                    "chronicle")
+                                            .contains(method)
                             ? UUID.fromString(data.getAsJsonArray("args").get(0).getAsString())
                             : null;
             hubSession = hubPlayer == null ? null : playerHubSession(hubPlayer);
@@ -1287,7 +1572,16 @@ public final class BridgeAgent {
                                                     || extension.equals("playerhub"))
                                             && method.equals("playerHub"))
                                     || (extension.equals("playerhub")
-                                            && Set.of("rankings", "community").contains(method))) {
+                                            && Set.of(
+                                                            "rankings",
+                                                            "community",
+                                                            "settlement",
+                                                            "duo",
+                                                            "newyear",
+                                                            "landmarks",
+                                                            "rankingsPlus",
+                                                            "chronicle")
+                                                    .contains(method))) {
                                 UUID id =
                                         UUID.fromString(
                                                 data.getAsJsonArray("args").get(0).getAsString());
@@ -1303,8 +1597,37 @@ public final class BridgeAgent {
                                             || !hubSession.equals(playerHubSession(hubPlayer))
                                             || !admitted(hubPlayer)))
                                 throw new SecurityException("Player session expired");
+                            if (extension.equals("playerhub") && method.equals("duo"))
+                                duoRevision(response);
+                            if (extension.equals("playerhub") && method.equals("newyear"))
+                                newyearRevision(response);
+                            if (extension.equals("playerhub")
+                                    && (method.equals("landmarks")
+                                            || method.equals("landmarksServer")))
+                                landmarksRevision(response);
+                            if (extension.equals("playerhub")
+                                    && (method.equals("rankingsPlus")
+                                            || method.equals("rankingsPlusServer")))
+                                rankingsPlusRevision(response);
+                            if (extension.equals("playerhub")
+                                    && (method.equals("chronicle")
+                                            || method.equals("chronicleServer")))
+                                chronicleRevision(response);
                             future.complete(
-                                    Set.of("playerHub", "rankings", "community").contains(method)
+                                    Set.of(
+                                                            "playerHub",
+                                                            "rankings",
+                                                            "community",
+                                                            "settlement",
+                                                            "duo",
+                                                            "newyear",
+                                                            "landmarks",
+                                                            "landmarksServer",
+                                                            "rankingsPlus",
+                                                            "rankingsPlusServer",
+                                                            "chronicle",
+                                                            "chronicleServer")
+                                                    .contains(method)
                                             ? response.toString()
                                             : JSON.toJson(response));
                         } catch (Exception e) {
@@ -1500,7 +1823,13 @@ public final class BridgeAgent {
         PlayerHubApi.attach(null, null, null);
         PlayerHubUpdatesApi.attach(null, null, null);
         com.pixelmc.pixelmcmanager.api.PlayerHubCommunityApi.attach(null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubSettlementApi.attach(null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubDuoApi.attach(null, null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubNewYearApi.attach(null, null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubLandmarkApi.attach(null, null, null);
         com.pixelmc.pixelmcmanager.api.PlayerHubRankingsApi.attach(null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubRankingsPlusApi.attach(null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubChronicleApi.attach(null, null, null);
     }
 
     @SubscribeEvent
@@ -1523,13 +1852,20 @@ public final class BridgeAgent {
                                 + " locked");
             }
         }
+        chronicleCompat.clear();
         stopWorkers();
         admitted.clear();
         ManagerBridgeApi.attach(null);
         PlayerHubApi.attach(null, null, null);
         PlayerHubUpdatesApi.attach(null, null, null);
         com.pixelmc.pixelmcmanager.api.PlayerHubCommunityApi.attach(null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubSettlementApi.attach(null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubDuoApi.attach(null, null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubNewYearApi.attach(null, null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubLandmarkApi.attach(null, null, null);
         com.pixelmc.pixelmcmanager.api.PlayerHubRankingsApi.attach(null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubRankingsPlusApi.attach(null, null, null);
+        com.pixelmc.pixelmcmanager.api.PlayerHubChronicleApi.attach(null, null, null);
         try {
             if (com.pixelmc.pixelmcmanager.compat.BackgroundExecutorShutdown.closeMca(
                     getClass().getClassLoader()))
@@ -1545,19 +1881,7 @@ public final class BridgeAgent {
 
     private void captureFinal() {
         if (current != null) {
-            JsonObject end = current.deepCopy();
-            end.addProperty("stopped", true);
-            end.addProperty("at", System.currentTimeMillis());
-            JsonArray all = new JsonArray();
-            for (PlayerStatsEntry e : stats.listAll()) {
-                JsonObject p = JSON.toJsonTree(e.stats()).getAsJsonObject();
-                p.addProperty("id", e.uuid().toString());
-                all.add(p);
-            }
-            end.add("stats", all);
-            end.add("players", new JsonArray());
-            end.getAsJsonObject("snapshot").add("players", new JsonArray());
-            latest.set(end);
+            latest.set(current.stopped(stats.listAll(), System.currentTimeMillis()));
         }
     }
 }

@@ -63,19 +63,16 @@ public final class PlatformStore {
         }
     }
 
+    static final String UPSERT_PROFILE =
+            "INSERT INTO pm_profiles(uuid,name,first_join,last_seen) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE revision=revision+IF(VALUES(last_seen)>last_seen OR VALUES(name)<>name,1,0),name=IF(VALUES(last_seen)>=last_seen,VALUES(name),name),first_join=IF(first_join=0,VALUES(first_join),IF(VALUES(first_join)=0,first_join,LEAST(first_join,VALUES(first_join)))),last_seen=GREATEST(last_seen,VALUES(last_seen))";
+
     public static void identity(Connection c, String uuid, String name, long first, long last)
             throws Exception {
         Wire.uuid(uuid);
         if (name == null || name.isBlank() || name.length() > 64)
             throw new IllegalArgumentException("Invalid profile name");
         if (deleted(c, uuid) || excluded(c, uuid)) return;
-        update(
-                c,
-                "INSERT INTO pm_profiles(uuid,name,first_join,last_seen) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE revision=revision+IF(VALUES(last_seen)>last_seen OR VALUES(name)<>name,1,0),name=IF(VALUES(last_seen)>=last_seen,VALUES(name),name),first_join=IF(first_join=0,VALUES(first_join),IF(VALUES(first_join)=0,first_join,LEAST(first_join,VALUES(first_join)))),last_seen=GREATEST(last_seen,VALUES(last_seen))",
-                uuid,
-                name,
-                first,
-                last);
+        update(c, UPSERT_PROFILE, uuid, name, first, last);
         update(c, "INSERT IGNORE INTO pm_profile_revisions(uuid,revision) VALUES(?,1)", uuid);
     }
 
@@ -468,9 +465,11 @@ public final class PlatformStore {
         if (request.has("namespace") && !text(request, "namespace", 64).equals(owner))
             throw new SecurityException("Namespace ownership violation");
         List<String> players = new ArrayList<>();
-        for (JsonElement player : array(request, "players", 32)) players.add(uuid(player.getAsString()));
+        for (JsonElement player : array(request, "players", 32))
+            players.add(uuid(player.getAsString()));
         Set<String> fields = new LinkedHashSet<>();
-        for (JsonElement field : array(request, "fields", 2)) fields.add(namespace(field.getAsString()));
+        for (JsonElement field : array(request, "fields", 2))
+            fields.add(namespace(field.getAsString()));
         if (players.isEmpty() || fields.isEmpty())
             throw new IllegalArgumentException("Expected players and fields");
 
@@ -481,36 +480,54 @@ public final class PlatformStore {
         args.addAll(fields);
         try (Connection c = store.open()) {
             Map<String, JsonElement> defaults = new HashMap<>();
-            var specs = rows(c, "SELECT field_id,spec FROM pm_fields WHERE namespace=? AND field_id IN (" + fieldSlots + ")", args.toArray());
+            var specs =
+                    rows(
+                            c,
+                            "SELECT field_id,spec FROM pm_fields WHERE namespace=? AND field_id IN ("
+                                    + fieldSlots
+                                    + ")",
+                            args.toArray());
             for (JsonObject field : specs) {
-                JsonObject spec = JsonParser.parseString(field.get("spec").getAsString()).getAsJsonObject();
+                JsonObject spec =
+                        JsonParser.parseString(field.get("spec").getAsString()).getAsJsonObject();
                 if (!"global".equals(text(spec, "scope", 16)))
                     throw new IllegalArgumentException("Expected a global field");
                 defaults.put(field.get("field_id").getAsString(), spec.get("default"));
             }
-            if (defaults.size() != fields.size()) throw new IllegalArgumentException("Unregistered storage field");
+            if (defaults.size() != fields.size())
+                throw new IllegalArgumentException("Unregistered storage field");
             args.addAll(players);
-            String sql = """
+            String sql =
+                    """
                     SELECT p.uuid,f.field_id,v.value,v.revision FROM pm_profiles p
                     JOIN pm_fields f ON f.namespace=? AND f.field_id IN (%s)
                     LEFT JOIN pm_values v ON v.namespace=f.namespace AND v.uuid=p.uuid
                         AND v.scope_id='' AND v.field_id=f.field_id
                     WHERE p.uuid IN (%s) AND p.uuid NOT IN (SELECT uuid FROM pm_profile_exclusions)
-                    """.formatted(fieldSlots, playerSlots);
+                    """
+                            .formatted(fieldSlots, playerSlots);
             JsonObject values = new JsonObject();
             for (JsonObject stored : rows(c, sql, args.toArray())) {
                 String player = stored.get("uuid").getAsString();
                 String field = stored.get("field_id").getAsString();
                 if (!values.has(player)) values.add(player, new JsonObject());
                 JsonObject value = new JsonObject();
-                value.add("value", stored.get("value").isJsonNull() ? defaults.get(field)
-                        : JsonParser.parseString(stored.get("value").getAsString()));
-                value.addProperty("revision", stored.get("revision").isJsonNull() ? 0L : stored.get("revision").getAsLong());
+                value.add(
+                        "value",
+                        stored.get("value").isJsonNull()
+                                ? defaults.get(field)
+                                : JsonParser.parseString(stored.get("value").getAsString()));
+                value.addProperty(
+                        "revision",
+                        stored.get("revision").isJsonNull()
+                                ? 0L
+                                : stored.get("revision").getAsLong());
                 values.getAsJsonObject(player).add(field, value);
             }
             JsonObject result = new JsonObject();
             result.add("players", values);
-            if (JSON.toJson(result).getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 196608)
+            if (JSON.toJson(result).getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                    > 196608)
                 throw new IllegalArgumentException("Reduce the storage read batch size");
             return result;
         }
@@ -626,8 +643,9 @@ public final class PlatformStore {
                         String table = item.getAsString();
                         if (!(namespace.equals("memorialtitles") && table.matches("mt_[a-z_]+")
                                 || namespace.equals("dailyfortunes") && table.matches("df_[a-z_]+")
-                                || namespace.equals("wenzhouai") && WenzhouQuotaStore.TABLES.contains(table)
-                    || namespace.equals("playerhub")
+                                || namespace.equals("wenzhouai")
+                                        && WenzhouQuotaStore.TABLES.contains(table)
+                                || namespace.equals("playerhub")
                                         && PlayerHubUpdatesStore.TABLES.contains(table)))
                             throw new SecurityException("Unowned SQL table in manifest");
                         if (!tableExists(c, table))

@@ -199,7 +199,7 @@ def wenzhouAdmin = new File(wenzhouRoot, 'admin-web')
 tasks.register('buildManagerWeb', Exec) {
     dependsOn 'installManagerWeb'
     workingDir file('web-console')
-    commandLine(System.getProperty('os.name').toLowerCase().contains('windows') ? 'npm.cmd' : 'npm', 'run', 'build')
+    commandLine(System.getProperty('os.name').toLowerCase().contains('windows') ? 'npm.cmd' : 'npm', 'run', 'build:client')
     environment 'WENZHOU_ADMIN_DIR', wenzhouAdmin.absolutePath
     inputs.dir(new File(wenzhouAdmin, 'src'))
     inputs.files(fileTree('web-console/src'),fileTree('web-console/public'),'web-console/vite.config.mjs','web-console/package-lock.json')
