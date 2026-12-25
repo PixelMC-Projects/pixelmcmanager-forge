@@ -55,8 +55,10 @@ final class PackChanges {
                     PackGameplayApi.background(
                             () -> {
                                 var scan = new Scan(id, tags, lootOnly);
-                                scan.resources(manager);
+                                // A large built-in recipe catalog must never starve script
+                                // evidence.
                                 scan.scripts(FMLPaths.GAMEDIR.get());
+                                scan.resources(manager);
                                 return scan.page(page);
                             });
             if (lootOnly) {
@@ -88,7 +90,10 @@ final class PackChanges {
                         "\\.addLootTableModifier\\(\\s*['\"]([a-z0-9_.-]+:[a-z0-9_./-]+)['\"]");
         final List<JsonObject> matches = new ArrayList<>();
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-        int inspected;
+        private static final Pattern OUTPUT_REMOVAL =
+                Pattern.compile(
+                        "^\\s*event\\.remove\\(\\s*\\{\\s*output\\s*:\\s*['\\\"]([a-z0-9_.-]+:[a-z0-9_./-]+)['\\\"]\\s*}\\s*\\)\\s*;?\\s*(?://.*)?$");
+        int resourceLayers;
         int unreadable;
 
         Scan(ResourceLocation target, Set<String> tags, boolean lootOnly) {
@@ -136,6 +141,7 @@ final class PackChanges {
                 if (lootOnly && !folder.startsWith("loot_")) continue;
                 boolean tag = folder.startsWith("tags/"),
                         modifier = folder.equals("loot_modifiers");
+                if (exhausted()) return;
                 var stacks =
                         manager.listResourceStacks(folder, id -> id.getPath().endsWith(".json"));
                 for (var entry : stacks.entrySet()) {
@@ -159,6 +165,12 @@ final class PackChanges {
                         boolean kube = pack.toLowerCase(Locale.ROOT).contains("kubejs");
                         boolean custom = customPack(pack);
                         if (!custom && !modifier && (!tag || i == 0)) break;
+                        // Only layers we actually need to open consume the resource budget.
+                        if (++resourceLayers > 24000) {
+                            unreadable++;
+                            return;
+                        }
+                        if (exhausted()) return;
                         try (var in = resource.open()) {
                             byte[] bytes = in.readNBytes(MAX_BYTES + 1);
                             if (bytes.length > MAX_BYTES) {
@@ -215,6 +227,9 @@ final class PackChanges {
         }
 
         void scripts(Path game) {
+            long scriptDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            int filesLeft = 4096;
+            int bytesLeft = 32 * 1024 * 1024;
             for (String folder :
                     List.of("kubejs/server_scripts", "kubejs/startup_scripts", "scripts")) {
                 boolean zen = folder.equals("scripts");
@@ -234,10 +249,19 @@ final class PackChanges {
                                                                 p, LinkOption.NOFOLLOW_LINKS))
                                         .iterator();
                         while (candidates.hasNext()) {
-                            if (exhausted()) return;
+                            if (--filesLeft < 0) {
+                                unreadable++;
+                                return;
+                            }
+                            if (scriptBudgetSpent(scriptDeadline)) return;
                             var file = candidates.next();
                             try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
                                 byte[] bytes = in.readNBytes(MAX_BYTES + 1);
+                                bytesLeft -= bytes.length;
+                                if (bytesLeft < 0) {
+                                    unreadable++;
+                                    return;
+                                }
                                 if (bytes.length > MAX_BYTES) {
                                     unreadable++;
                                     continue;
@@ -264,6 +288,8 @@ final class PackChanges {
                                                 : null;
                                 for (String text : lines) {
                                     line++;
+                                    if ((line & 127) == 0 && scriptBudgetSpent(scriptDeadline))
+                                        return;
                                     if (text.startsWith("LootJS.modifiers("))
                                         tables = new JsonArray();
                                     if (tables != null) {
@@ -287,13 +313,15 @@ final class PackChanges {
                                         String via = tokens.group();
                                         if (!via.equals(target.toString()) && !tags.contains(via))
                                             continue;
-                                        var row =
-                                                add(
-                                                        source,
-                                                        path,
-                                                        "脚本位置；同段表名是定位线索，执行条件另查",
-                                                        via,
-                                                        line);
+                                        if (scriptBudgetSpent(scriptDeadline)) return;
+                                        String evidence = "脚本位置；同段表名是定位线索，执行条件另查";
+                                        if (!zen && !lootOnly && text.length() <= 2048) {
+                                            var removal = OUTPUT_REMOVAL.matcher(text);
+                                            if (removal.matches() && removal.group(1).equals(via)) {
+                                                evidence = "按产物移除配方的脚本语句，是否执行及后续重加需以生效配方为准";
+                                            }
+                                        }
+                                        var row = add(source, path, evidence, via, line);
                                         row.addProperty("column", tokens.start() + 1);
                                         if (tables != null) row.add("nearby_tables", tables);
                                         if (rules != null) rules.annotate(row, line - 1, via, text);
@@ -314,9 +342,16 @@ final class PackChanges {
             }
         }
 
+        private boolean scriptBudgetSpent(long scriptDeadline) {
+            if (matches.size() < 20000
+                    && System.nanoTime() < scriptDeadline
+                    && System.nanoTime() < deadline) return false;
+            unreadable++;
+            return true;
+        }
+
         private boolean exhausted() {
-            if (++inspected <= 24000 && matches.size() <= 40000 && System.nanoTime() < deadline)
-                return false;
+            if (matches.size() < 40000 && System.nanoTime() < deadline) return false;
             unreadable++;
             return true;
         }
