@@ -13,6 +13,8 @@ import net.minecraftforge.event.entity.player.AdvancementEvent;
 final class ChronicleSources {
     private static boolean listening, orders;
 
+    static synchronized boolean ordersReady() { return orders; }
+
     static synchronized void start() {
         if (!listening) {
             MinecraftForge.EVENT_BUS.addListener(ChronicleSources::earned);

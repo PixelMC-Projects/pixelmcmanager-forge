@@ -26,6 +26,8 @@ public final class ChronicleDelivery extends SavedData {
     // One world/volume, at most the first hundred distinct settled orders per player.
     private final Map<java.util.UUID, java.util.Set<String>> orders = new HashMap<>();
 
+    int orderCount(java.util.UUID owner) { return orders.getOrDefault(owner, java.util.Set.of()).size(); }
+
     public boolean hundred(java.util.UUID owner) {
         return orders.getOrDefault(owner, java.util.Set.of()).size() >= 100;
     }

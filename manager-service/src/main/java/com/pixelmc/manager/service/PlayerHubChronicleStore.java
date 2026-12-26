@@ -638,10 +638,11 @@ public final class PlayerHubChronicleStore {
 
         // Load per-milestone non-excluded completion counts
         Map<String, Integer> counts = new HashMap<>();
+        Map<String, Integer> shared = new HashMap<>();
         for (JsonObject cnt :
                 rows(
                         c,
-                        "SELECT p.milestone_id,COUNT(*) n"
+                        "SELECT p.milestone_id,COUNT(*) n, SUM(CASE WHEN p.via_team_share THEN 1 ELSE 0 END) shared_n"
                                 + " FROM ph_chronicle_completions p"
                                 + " WHERE p.instance_id=? AND p.archive_id=?"
                                 + " AND NOT EXISTS(SELECT 1 FROM pm_profile_exclusions e WHERE e.uuid=p.player_uuid)"
@@ -649,6 +650,7 @@ public final class PlayerHubChronicleStore {
                         instanceId,
                         archiveId)) {
             counts.put(optStr(cnt, "milestone_id"), optInt(cnt, "n"));
+            shared.put(optStr(cnt, "milestone_id"), optInt(cnt, "shared_n"));
         }
 
         // Load viewer's personal completion rows (only if viewer is provided & not excluded)
@@ -755,6 +757,7 @@ public final class PlayerHubChronicleStore {
                     entry.add("teamMembers", teamMembersArr);
                 }
                 entry.addProperty("count", counts.getOrDefault(mid, 0));
+                entry.addProperty("sharedCount", shared.getOrDefault(mid, 0));
                 if (viewerUuid != null) {
                     JsonObject vc = viewerCompletions.get(mid);
                     entry.addProperty("mine", vc != null);

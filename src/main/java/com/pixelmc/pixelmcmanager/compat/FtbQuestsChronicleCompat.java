@@ -22,14 +22,15 @@ import java.util.function.*;
  * 2001.3.2}).
  *
  * <p>Conservative first-clear attribution verified against FTB Quests 2001.4.22 bytecode:
+ *
  * <ul>
- *   <li>{@code FTBQuestsInventoryListener}, {@code SubmitTaskMessage}, {@code playerTick},
- *       {@code changedDimension}, and {@code StageTask} set {@code ServerQuestFile.currentPlayer}
- *       via {@code withPlayerContext}.
- *   <li>{@code FTBQuestsEventHandler.playerKill} ({@code KillTask}) does NOT set
- *       {@code currentPlayer}.
- *   <li>{@code ServerQuestFile.playerChangedTeam} and {@code playerLoggedIn} DO set
- *       {@code currentPlayer}, so call-stack inspection via {@link StackWalker} explicitly detects
+ *   <li>{@code FTBQuestsInventoryListener}, {@code SubmitTaskMessage}, {@code playerTick}, {@code
+ *       changedDimension}, and {@code StageTask} set {@code ServerQuestFile.currentPlayer} via
+ *       {@code withPlayerContext}.
+ *   <li>{@code FTBQuestsEventHandler.playerKill} ({@code KillTask}) does NOT set {@code
+ *       currentPlayer}.
+ *   <li>{@code ServerQuestFile.playerChangedTeam} and {@code playerLoggedIn} DO set {@code
+ *       currentPlayer}, so call-stack inspection via {@link StackWalker} explicitly detects
  *       team-merge, login-sync, and {@code ProgressChange} admin force paths so shared/merged
  *       progress is never misattributed to a joining or logging-in player.
  *   <li>Multiplayer {@code PartyTeam} (&gt; 1 member) records frozen team snapshot at completion
@@ -96,6 +97,7 @@ public final class FtbQuestsChronicleCompat {
         activeInstance = this;
         this.ftbPresent = ensureHooksRegistered();
         ChronicleSources.start();
+        ChronicleProgress.warm();
     }
 
     public void clear() {
@@ -153,6 +155,47 @@ public final class FtbQuestsChronicleCompat {
 
     static FtbQuestsChronicleCompat active() {
         return activeInstance;
+    }
+
+    public static CompletableFuture<JsonObject> progress(
+            UUID id, String archive, String milestone, java.util.function.BooleanSupplier valid) {
+        var a = activeInstance;
+        var srv = a == null ? null : a.server;
+        var result = new CompletableFuture<JsonObject>();
+        if (srv == null)
+            return CompletableFuture.failedFuture(new IllegalStateException("当前周目不可用"));
+        srv.execute(
+                () -> {
+                    try {
+                        if (result.isDone()) return;
+                        var sp = srv.getPlayerList().getPlayer(id);
+                        if (a != activeInstance
+                                || !a.synced
+                                || !archive.equals(a.activeArchiveId)
+                                || !archive.equals(a.confirmedArchiveId)
+                                || !valid.getAsBoolean()
+                                || !a.admitted.test(id)
+                                || sp == null
+                                || BridgeAgent.fake(sp)) {
+                            throw new IllegalStateException("当前周目正在同步");
+                        }
+                        var rule =
+                                a.activeRules.stream()
+                                        .filter(r -> r.enabled() && milestone.equals(r.id()))
+                                        .findFirst()
+                                        .orElseThrow();
+                        JsonObject value =
+                                ChronicleProgress.snapshot(
+                                        sp, rule, a.delivery, getServerQuestFile());
+                        value.addProperty("archiveId", archive);
+                        value.addProperty("id", milestone);
+                        result.complete(value);
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                        PixelMCManager.LOGGER.debug("Cannot project chronicle {}", milestone, e);
+                        result.completeExceptionally(new IllegalStateException("暂时无法核对这篇的完成条件"));
+                    }
+                });
+        return result.orTimeout(4, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     private record Order(UUID owner, String id, JsonObject event) {}

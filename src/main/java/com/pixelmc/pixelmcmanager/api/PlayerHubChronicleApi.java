@@ -15,16 +15,16 @@ import java.util.function.*;
  * <p>{@link #available()} reads a fast volatile cache updated by {@code BridgeAgent} and never
  * performs blocking IO on the server thread.
  *
- * <p>Player-facing calls ({@link #request(UUID, String, String)}) are strictly read-only
- * ({@code archives}, {@code volume}). Trusted-server ingestion and configuration sync go through
- * {@link #serverRequest(String, String)} over the separate bridge-authenticated
- * {@code chronicleServer} operation.
+ * <p>Player-facing calls ({@link #request(UUID, String, String)}) are strictly read-only ({@code
+ * archives}, {@code volume}, {@code progress}). Trusted-server ingestion and configuration sync go
+ * through {@link #serverRequest(String, String)} over the separate bridge-authenticated {@code
+ * chronicleServer} operation.
  */
 public final class PlayerHubChronicleApi {
     public static final String CAPABILITY = "chronicle.v1";
     public static final String MODULE = "chronicle";
     private static final String HUB_NETWORK_CLASS = "com.pixelmc.hub.network.HubNetwork";
-    private static final Set<String> PLAYER_ACTIONS = Set.of("archives", "volume");
+    private static final Set<String> PLAYER_ACTIONS = Set.of("archives", "volume", "progress");
     private static final Set<String> SERVER_ACTIONS =
             Set.of("syncConfig", "recordEvent", "reconcilePlayer");
     private static final Set<String> ATTRIBUTIONS =
@@ -37,6 +37,7 @@ public final class PlayerHubChronicleApi {
             BooleanSupplier backendReady,
             Predicate<UUID> hubCapable,
             Map<UUID, Long> lastReadNs,
+            Map<UUID, Long> progressReads,
             LongSupplier clockNs) {}
 
     private static volatile Context runtime;
@@ -64,6 +65,7 @@ public final class PlayerHubChronicleApi {
         JsonArray actions = new JsonArray();
         actions.add("archives");
         actions.add("volume");
+        actions.add("progress");
         capability.add("actions", actions);
 
         JsonArray capabilities = new JsonArray();
@@ -103,6 +105,7 @@ public final class PlayerHubChronicleApi {
                                 backendReady != null ? backendReady : () -> false,
                                 hubCapable != null ? hubCapable : id -> false,
                                 new HashMap<>(),
+                                new HashMap<>(),
                                 clockNs != null ? clockNs : System::nanoTime);
     }
 
@@ -111,6 +114,9 @@ public final class PlayerHubChronicleApi {
         if (context == null || player == null) return;
         synchronized (context.lastReadNs) {
             context.lastReadNs.remove(player);
+        }
+        synchronized (context.progressReads) {
+            context.progressReads.remove(player);
         }
     }
 
@@ -126,6 +132,14 @@ public final class PlayerHubChronicleApi {
         if ("archives".equals(action)) {
             if (!p.keySet().isEmpty()) throw new IllegalArgumentException();
             return new JsonObject();
+        }
+        if ("progress".equals(action)) {
+            if (!p.keySet().equals(Set.of("archiveId", "id", "seen"))
+                    || !requireString(p, "id").matches("a[0-9]{2}")
+                    || !requireString(p, "seen").matches("-|[a-f0-9]{64}"))
+                throw new IllegalArgumentException();
+            requireUuidValue(requireString(p, "archiveId"));
+            return p;
         }
         // volume: {} or {"archiveId": "<uuid>"}
         for (String k : p.keySet()) {
@@ -160,7 +174,9 @@ public final class PlayerHubChronicleApi {
                 }
                 String attr =
                         p.has("attributionKind") && !p.get("attributionKind").isJsonNull()
-                                ? requireString(p, "attributionKind").trim().toLowerCase(Locale.ROOT)
+                                ? requireString(p, "attributionKind")
+                                        .trim()
+                                        .toLowerCase(Locale.ROOT)
                                 : "source_only";
                 if (!ATTRIBUTIONS.contains(attr)) {
                     throw new IllegalArgumentException("Invalid attributionKind");
@@ -239,22 +255,66 @@ public final class PlayerHubChronicleApi {
         Context context = runtime;
         if (player == null || context == null || !context.admitted.test(player))
             return failure("玩家会话已失效，请重新连接");
-        if (!context.backendReady.getAsBoolean())
-            return failure("方寸史诗服务暂不可用，请确认Manager已更新并连接");
+        if (!context.backendReady.getAsBoolean()) return failure("方寸史诗服务暂不可用，请确认Manager已更新并连接");
         var snapshot = context.stats.hubSnapshot(player, System.currentTimeMillis());
         if (snapshot == null) return failure("玩家会话已失效，请重新连接");
-        if (!context.hubCapable.test(player))
-            return failure("当前客户端未启用方寸史诗能力，请更新手册");
+        if (!context.hubCapable.test(player)) return failure("当前客户端未启用方寸史诗能力，请更新手册");
 
-        synchronized (context.lastReadNs) {
+        var limits = "progress".equals(action) ? context.progressReads : context.lastReadNs;
+        synchronized (limits) {
             long now = context.clockNs.getAsLong();
-            Long last = context.lastReadNs.get(player);
+            Long last = limits.get(player);
             if (last != null && now - last < READ_MIN_INTERVAL_NS) {
                 return failure("方寸史诗请求过于频繁，请稍后重试");
             }
-            context.lastReadNs.put(player, now);
+            limits.put(player, now);
         }
 
+        if ("progress".equals(action)) {
+            BooleanSupplier valid =
+                    () -> {
+                        var now = context.stats.hubSnapshot(player, System.currentTimeMillis());
+                        return runtime == context
+                                && context.admitted.test(player)
+                                && context.hubCapable.test(player)
+                                && context.backendReady.getAsBoolean()
+                                && now != null
+                                && now.session() == snapshot.session();
+                    };
+            return com.pixelmc.pixelmcmanager.compat.FtbQuestsChronicleCompat.progress(
+                            player,
+                            requireString(query, "archiveId"),
+                            requireString(query, "id"),
+                            valid)
+                    .thenApplyAsync(
+                            value -> {
+                                if (!valid.getAsBoolean())
+                                    throw new IllegalStateException("玩家会话已失效");
+                                String digest;
+                                try {
+                                    digest =
+                                            HexFormat.of()
+                                                    .formatHex(
+                                                            java.security.MessageDigest.getInstance(
+                                                                            "SHA-256")
+                                                                    .digest(
+                                                                            value.toString()
+                                                                                    .getBytes(
+                                                                                            StandardCharsets
+                                                                                                    .UTF_8)));
+                                } catch (java.security.NoSuchAlgorithmException impossible) {
+                                    throw new IllegalStateException(impossible);
+                                }
+                                if (digest.equals(requireString(query, "seen"))) {
+                                    value = new JsonObject();
+                                    value.add("archiveId", query.get("archiveId"));
+                                    value.add("id", query.get("id"));
+                                }
+                                value.addProperty("stamp", digest);
+                                return value.toString();
+                            })
+                    .handle(PlayerHubChronicleApi::mapFailure);
+        }
         JsonArray args = new JsonArray();
         args.add(player.toString());
         args.add(action);
@@ -273,14 +333,19 @@ public final class PlayerHubChronicleApi {
                                     || current == null
                                     || current.session() != snapshot.session())
                                 throw new IllegalStateException("玩家会话已失效，请重新连接");
-                            return unwrapReply(raw, "方寸史诗暂不可用，请稍后重试");
+                            String reply = unwrapReply(raw, "方寸史诗暂不可用，请稍后重试");
+                            if (!action.equals("volume")) return reply;
+                            JsonObject volume = JsonParser.parseString(reply).getAsJsonObject();
+                            volume.addProperty("progressVersion", 1);
+                            return volume.toString();
                         })
                 .orTimeout(7, TimeUnit.SECONDS)
                 .handle(PlayerHubChronicleApi::mapFailure);
     }
 
     /**
-     * Trusted server-only write/sync entry point for FTB Quests chronicle ingestion and config sync.
+     * Trusted server-only write/sync entry point for FTB Quests chronicle ingestion and config
+     * sync.
      */
     public static CompletableFuture<String> serverRequest(String action, String payload) {
         final JsonObject validated;
@@ -329,9 +394,7 @@ public final class PlayerHubChronicleApi {
                                 || cause instanceof IllegalStateException
                                 || cause instanceof SecurityException
                         ? Objects.toString(cause.getMessage(), "方寸史诗请求失败")
-                        : cause instanceof TimeoutException
-                                ? "方寸史诗请求超时，请稍后重试"
-                                : "方寸史诗暂不可用，请稍后重试";
+                        : cause instanceof TimeoutException ? "方寸史诗请求超时，请稍后重试" : "方寸史诗暂不可用，请稍后重试";
         throw new CompletionException(new IllegalStateException(message));
     }
 
